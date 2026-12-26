@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<workspace designation="QLF" name="Quillfeather" schema="1">
+  <assignment id="sam.example" at="2026-11-03T09:00:00Z">Sam Example</assignment>
+  <modules>
+    <module id="constitution"/>
+    <module id="linkcheck"/>
+  </modules>
+  <projects>
+    <project id="SPC" name="Spinecard &amp; &lt;&quot;Søn's&quot;&gt;">
+      <assignment at="2026-11-03T09:00:00Z">Claude Opus (agent)</assignment>
+      <branch>products/Spinecard/</branch>
+    </project>
+    <project id="TIL" name="Tillwright">
+      <assignment id="sam.example" at="2026-11-03T09:00:00Z">Sam Example</assignment>
+      <branch>apps/Till/</branch>
+      <branch>products/Tillwright/</branch>
+    </project>
+  </projects>
+</workspace>
