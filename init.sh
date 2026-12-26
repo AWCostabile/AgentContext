@@ -9,6 +9,9 @@
 #   init.sh --adopt <module> --target <dir> [--ref <tag> | --from <dir|archive.tar.gz>] [--dry-run]
 #   init.sh --help
 #
+# Every form needs bash 4 or later, git, and a working Python 3.9 or later under the name
+# python, python3 or py: a machine without one is refused before anything is fetched or written.
+#
 # Install (the first form) copies the skeleton to <dir>, resolves its placeholders from a
 # .conf, initialises the private tree as a repository of its own, writes the workspace
 # file and records the manifest common/.agentcontext.
@@ -161,6 +164,16 @@ else
   [ -d "$TARGET" ] && { [ -f "$TARGET/$MANIFEST" ] || [ -f "$TARGET/$OLD_MANIFEST" ]; } \
     || refuse "no .agentcontext at target: $TARGET was not deployed by init.sh"
 fi
+
+# -- the machine ------------------------------------------------------------------
+# Refused before anything is fetched or written. This script needs bash 4 (associative arrays,
+# mapfile); everything above this line runs under an older one, so the refusal is reached. The
+# tree's own command is Python, so a machine without a working one cannot use what is deployed.
+[ "${BASH_VERSINFO[0]:-0}" -ge 4 ] \
+  || refuse "bash ${BASH_VERSION:-of an unknown version} is older than 4: run init.sh with a bash 4 or later"
+[ -f "$SELF_DIR/scripts/lib-python.sh" ] || die "no scripts/lib-python.sh beside init.sh: run it from a whole release (nothing written)"
+. "$SELF_DIR/scripts/lib-python.sh"
+find_python || refuse "no working Python 3.9 or later (tried: $PY_NAMES): install one and run again"
 
 # -- the source -------------------------------------------------------------------
 # A release name: an archive or directory called AgentContext-<x> names release <x>;

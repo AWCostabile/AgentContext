@@ -22,9 +22,13 @@ Ask these questions first and keep the answers; several steps use them.
 
 ```
 bash --version | head -1 && git --version && curl --version | head -1 && tar --version | head -1
+for p in python python3 py; do "$p" -c 'import sys; sys.exit(sys.version_info < (3, 9))' 2>/dev/null && { "$p" --version; break; }; done
 ```
 
-**Check**: four version lines. On Windows these come from Git Bash; run every command below in it. A missing tool is the user's to install before step 1.
+**Check**: five version lines, the first naming bash 4 or later and the last a Python 3.9 or later. On Windows these come from Git Bash; run every command below in it. A missing tool is the user's to install before step 1, and the deployer refuses a machine that lacks either of these two:
+
+- **bash 4 or later.** macOS ships bash 3.2 as `/bin/bash`: install a current one and use it for every `bash` command below.
+- **Python 3.9 or later**, under the name `python`, `python3` or `py`. No fifth line means none of the three runs one: the tree's own command is Python, so nothing can be deployed without it. On Windows a `python` or `python3` that opens the Store is not a Python.
 
 ## 1. Fetch the release
 
