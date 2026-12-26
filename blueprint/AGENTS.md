@@ -30,9 +30,9 @@ one leaf per area, each opening with a **State today** paragraph. Follow its lin
 | [Public](./public/.index.md) | what is true: per-product rulings, design, feature log, research; shared tools; misc |
 | [Private — the development cycle on this machine](./private/.index.md) | only where this machine has one: plans, kickoffs, PR bodies, retros, the journal |
 | [Templates](./common/templates/.index.md) | copy these to make a new branch, leaf or product |
-| [Scripts](./common/scripts/.index.md) | `find.sh` search; `cure.sh` the linter; `smell.sh` the smells; `review.sh` the agenda |
+| [Scripts](./common/scripts/.index.md) | `find.sh` search; `cure.sh` the linter; `smell.sh` the smells; `review.sh` the agenda; `ac³` the tree's own command |
 | [Rules](./common/rules/.index.md) | the grammar and tier rules as plain documents |
-| [Reference](./common/reference/.index.md) | lookups: the deployer's refusals, its ledger of updates to this tree, the migration guides that applied |
+| [Reference](./common/reference/.index.md) | lookups: the registry, the deployer's refusals, its ledger of updates to this tree, the migration guides that applied |
 | `common/staging/` | a working directory for a migration's staged release and reports, ignored by git: never filed into |
 
 ## Where to write
@@ -49,7 +49,29 @@ one leaf per area, each opening with a **State today** paragraph. Follow its lin
 Write in the deepest matching branch. **Leaf + Contents row + tags is one action**; in the private
 tree it ends with one commit. Copy new branches from `common/templates/branch`, and new products from
 `common/templates/product` (its private mirror from `common/templates/product-mirror`), filling in every
-placeholder.
+placeholder. A new product is also recorded in the registry, in the same action.
+
+## The registry
+
+`common/registry.xml` says what this tree is: its workspace, the modules it has adopted, and its
+projects, each with a three-letter id and the branches it owns. It is communal and committed.
+**Never edit it, and never write it with anything but its command.**[^ac3]
+`common/scripts/ac³ registry show` prints it; [the registry](./common/reference/registry.md) explains the
+file and lists every verb.
+
+When you create a project, derive its id from its name and record it yourself. The id is three
+capitals no project has, chosen by judgement from how the name is cased and which letters carry
+it: Tillwright is `TIL`, Till Wright is `TIW`.
+
+```
+common/scripts/ac³ registry add-project --id TIL --name Tillwright --branch products/Tillwright/ --agent "<your name>"
+```
+
+The command stamps who assigned the id and when. Where the tree has adopted the constitution
+module (`registry show` lists it), propose the id to the user and record the one they give,
+leaving `--agent` out: there an id is something people read and type.
+
+[^ac3]: A person types this command as `ac3-cli`.
 
 ## The laws
 
@@ -85,7 +107,7 @@ The tree checks itself in two layers, and [HYGIENE.md](./common/HYGIENE.md) is t
 
 - `bash common/scripts/cure.sh` lints the structure: every branch indexed and tagged, every leaf referenced,
   every link resolving, nothing under `public/` pointing into `private/`, every catalog in `.conf`
-  present. A broken invariant is a FAIL and the exit code counts them; `--fast` skips the advisory
+  present, the registry what its schema says. A broken invariant is a FAIL and the exit code counts them; `--fast` skips the advisory
   scans.
 - `bash common/scripts/smell.sh` hunts what is probably wrong and needs judgement: a stale design or feature
   leaf, a design or history leaf nothing cites, a dead tag, an index row that no longer matches its
@@ -109,4 +131,4 @@ module adopted: `common/modules/<name>/`, `constitution/`, `private/local/`) are
 update mode, which replaces what was never edited here and reports what was; the procedure is the "How to update"
 section of the template's `SETUP.md`, at the `upstream=` address the manifest names, and a release that moves things is
 brought across by the template's `MIGRATE.md` beside it. Nothing filed in `public/` or `private/` is ever touched by
-the update.
+the update, and neither is `common/registry.xml`: it is this tree's own, and no manifest lists it.

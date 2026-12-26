@@ -5,3 +5,6 @@ update
 migration
 ledger
 deployer
+registry
+project-id
+workspace

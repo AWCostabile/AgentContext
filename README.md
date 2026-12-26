@@ -33,7 +33,8 @@ git clone https://github.com/AWCostabile/AgentContext.git
 - **A skeleton**, in `blueprint/`, that maps onto your instance's root: the two trees, and `common/` for everything the template rolls forward; indexes, tags, and templates for a branch, a leaf, a product and its private mirror. Every directory is a branch with one `.index.md`, one `.tags` and single-topic leaves.
 - **Two trees.** `public/` is what is true and is shared; `private/` is how the work was run on one machine, a nested repository the parent ignores. Links run one way, and the feature log is the one crossing.
 - **The scripts**, in `scripts/` (an instance's `common/scripts/`): `cure.sh` fails on a broken invariant, `smell.sh` warns on what needs judgement, `find.sh` resolves tags and keywords to the right leaf. `blueprint/common/HYGIENE.md` lists every check; `blueprint/common/rules/` states the grammar.
-- **A deployer**, `init.sh`, with an update mode that replaces the core files you never edited and keeps the ones you did, through a manifest it records at install.
+- **A deployer**, `init.sh`, with an update mode that replaces the core files you never edited and keeps the ones you did, through a manifest it records at install. It makes your tree a git repository and refuses to update one that is not; it needs bash 4, git and Python 3.9 or later, and says so in one line on a machine without them.
+- **A registry**, `common/registry.xml`: what your tree is called, the modules it has adopted, and your projects, each with a three-letter id and who assigned it. One command writes it, `common/scripts/ac³`, and nobody edits it by hand.
 - **An instruction for agents**, `blueprint/AGENTS.md`, that an instance carries at its root; the core never names a harness.
 - **Modules**, optional: a constitution (seed rulings, articles and the process half of agent-led work), a code-map generator with TypeScript and Go extractors, a GitHub Actions workflow that turns every merged pull request into a squash commit and a change-log entry, a Graphify knowledge graph per repository, kept in the tree and linked back into each repository, a per-clone identity so an agent keeps a project's memory when its folder moves, a personal branch of the private tree for the user's own notes, and a link check over every URL the tree cites.
 - **Adapters**, keyed by harness: Claude Code written (a pre-write guard on the immutable tiers, a lint after every write, orientation at session start, skills and agent profiles); Codex, Cursor and Gemini CLI as porting specs.
@@ -48,7 +49,7 @@ The Claude Code adapter gives an instance its guard on the immutable tiers, its 
 - [ARCHITECTURE.md](./ARCHITECTURE.md): the method in full, section by section.
 - [CHANGE_LOG.md](./CHANGE_LOG.md): what each release landed, generated from the pull requests.
 - [SETUP.md](./SETUP.md): the run-sheet, deploying and updating.
-- [MIGRATE.md](./MIGRATE.md): the run-sheet for a release that moves things, staged and brought across on a branch of its own.
+- [MIGRATE.md](./MIGRATE.md): the run-sheet for a release that moves things, brought across in a git worktree and merged by you.
 - [blueprint/AGENTS.md](./blueprint/AGENTS.md): what an instance tells an agent.
 - [blueprint/common/HYGIENE.md](./blueprint/common/HYGIENE.md): every check, what it means and how to fix it.
 - [Quillfeather's reader page](./examples/quillfeather/README.md): a filled tree, and what to open first.
