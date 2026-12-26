@@ -7,6 +7,10 @@
 # spelling, and so on, one file per id. This script runs cure.sh, smell.sh, find.sh and
 # review.sh over it and asserts:
 #   - every C and S id fires on exactly the file planted for it and nowhere else;
+#   - the registry's three ids (C15 to C17), whose broken files are whole registries and so live
+#     outside the fixture, in tests/registry/broken/, each fire on their own file and no other,
+#     alone and through cure.sh; the fixture's sound registry is quiet, and is byte for byte what
+#     the command writes;
 #   - the verdict, the smell summary and its per-id cells match;
 #   - find.sh's tag, -k, -x, -b, -f and --refs modes answer with the expected lines, the
 #     reference branch common/reference/ labelled common, and --respell rewrites a copy of the
@@ -14,7 +18,7 @@
 #   - review.sh's agenda and --brief line carry the expected counts, and its exit code is
 #     cure.sh's fail count.
 # The calendar smells are judged as of 2026-11-03 (smell.sh --today), so the run is the same
-# on any day. Deterministic, bash only, seconds to run; the deploy smoke runs it as a section,
+# on any day. Deterministic, bash and the tree's own Python, seconds to run; the deploy smoke runs it as a section,
 # so a change to a check cannot land without the fixture that proves it. Never copied into an
 # instance: the deployer's core lists do not name tests/.
 #
@@ -63,6 +67,7 @@ actual=$(printf '%s\n' "$cure" | awk '
   /^\[FAIL\] .private. tag found under public\/: / { print "C08\t" $7; next }
   /^\[FAIL\] one-way link broken: /    { print "C09\t" $5; next }
   /^\[FAIL\] catalog /                 { print "C14\t" $3; next }
+  /^\[FAIL\] C1[567] /                 { print $2 "\t" $3; next }
   /^\[FAIL\]|^\[WARN\]/                { print "??\t" $0 }' | sort)
 expected=$({
   e C01 public/misc/branches/nolist/.index.md
@@ -82,6 +87,43 @@ check "cure.sh: VERDICT 7 fail(s), 3 warning(s), exit 7" \
 fast=$(bash "$REPO/scripts/cure.sh" --root "$FX" --fast 2>&1)
 check "cure.sh --fast: the same 7 fails and no advisory warning" \
   'printf "%s\n" "$fast" | grep -q "^== VERDICT: 7 fail(s), 0 warning(s) ==$"'
+
+# -- 1b. the registry: C15, C16 and C17 -------------------------------------------------------------
+AC3="$REPO/scripts/ac³" BROKEN="$REPO/tests/registry/broken"
+check "cure.sh: the fixture's registry is checked and sound" 'printf "%s\n" "$cure" | grep -qxF "[ OK ] common/registry.xml is sound"'
+RT=$(mktemp -d "${TMPDIR:-/tmp}/check-registry.XXXXXX") && mkdir -p "$RT/built/common" "$RT/built/public" "$RT/tree/common" "$RT/tree/public"
+# the fixture's registry, made again by the command that made it
+cp "$FX/.conf" "$RT/built/.conf"
+(cd "$RT/built" && export AC3_NOW=2026-11-03T09:00:00Z \
+  && "$AC3" registry init --designation QLF --name Quillfeather \
+  && "$AC3" registry add-project --id LAN --name Lantern --branch products/Lantern/) > /dev/null
+check "ac³ registry: the fixture's registry is byte for byte what the command writes" \
+  'cmp -s "$FX/common/registry.xml" "$RT/built/common/registry.xml"'
+# each broken registry on its own, then as the registry of a tree with nothing else wrong
+printf '# Public\n' > "$RT/tree/public/.index.md"
+fired="" linted="" want=""
+for f in "$BROKEN"/*.xml; do
+  id=${f##*/}; id=${id%%.*}; want+="$id 1 "
+  out=$("$AC3" registry check --file "$f" 2>&1); rc=$?
+  fired+="$(printf '%s\n' "$out" | cut -d' ' -f1 | tr '\n' ' ')$rc "
+  cp "$f" "$RT/tree/common/registry.xml"; printf 'CATALOGS=""\n' > "$RT/tree/.conf"
+  out=$(bash "$REPO/scripts/cure.sh" --root "$RT/tree" --fast 2>&1); rc=$?
+  linted+="$(printf '%s\n' "$out" | sed -n 's/^\[FAIL\] \(C[0-9]*\) common\/registry\.xml[: ].*/\1/p' | tr '\n' ' ')$rc "
+done
+same "ac³ registry check --file: each broken registry fires its own id once and no other, exit 1" "C15 1 C15 1 C16 1 C17 1 " "$fired"
+same "cure.sh --fast: each is one [FAIL] line with its id, counted in the verdict" "$want" "$linted"
+rm "$RT/tree/.conf"
+out=$(bash "$REPO/scripts/cure.sh" --root "$RT/tree" --fast 2>&1); rc=$?
+check "cure.sh: in template mode a registry is not checked" '[ $rc -eq 0 ] && ! printf "%s\n" "$out" | grep -q registry'
+printf 'CATALOGS=""\n' > "$RT/tree/.conf"
+mkdir "$RT/nopy" && for p in python python3 py; do printf '#!/bin/sh\nexit 1\n' > "$RT/nopy/$p"; chmod +x "$RT/nopy/$p"; done
+out=$(PATH="$RT/nopy:$PATH" bash "$REPO/scripts/cure.sh" --root "$RT/tree" --fast 2>&1); rc=$?
+check "cure.sh: with no working Python, one [FAIL] line says the registry was not checked" \
+  '[ $rc -eq 1 ] && [ "$(printf "%s\n" "$out" | grep "^\[FAIL\]")" = "[FAIL] common/registry.xml was not checked: no working Python 3.9 or later (tried: python python3 py)" ]'
+rm "$RT/tree/common/registry.xml"
+out=$(bash "$REPO/scripts/cure.sh" --root "$RT/tree" --fast 2>&1); rc=$?
+check "cure.sh: an instance with no registry is not reported" '[ $rc -eq 0 ] && ! printf "%s\n" "$out" | grep -q registry'
+rm -rf "$RT"
 
 # -- 2. smell.sh: the smells, as of the fixture's day ------------------------------------------------
 smell=$(bash "$REPO/scripts/smell.sh" --root "$FX" --today "$TODAY" 2>&1); src=$?

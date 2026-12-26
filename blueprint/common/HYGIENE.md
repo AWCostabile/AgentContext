@@ -34,8 +34,8 @@ placeholders for good.
 **Template mode.** With no `.conf` at the root, the root is the skeleton itself, and both
 scripts say so in their header line. Every link, tag, Contents row or cell carrying a `{{ }}`
 placeholder is then skipped by every check, S09 is not evaluated, and the placeholder branch
-`catalog/` stands for every `CATALOGS` entry, so C14 is not evaluated either. With a `.conf`, a
-placeholder is residue (S09).
+`catalog/` stands for every `CATALOGS` entry, so C14 is not evaluated either, nor are C15 to C17,
+since a skeleton has no registry. With a `.conf`, a placeholder is residue (S09).
 
 **Verbatim copies.** The immutable provenance roots hold records copied verbatim:
 `public/**/history/`, and in the private tree any `plans/`, `kickoffs/`, `prs/` or `appendices/`
@@ -66,6 +66,9 @@ Owned by `common/scripts/cure.sh`. Ids are stable; a missing number is a retired
 | C08 | the `private` tag never appears under `public/` | FAIL |
 | C09 | links run one way: nothing under `public/` links into `private/` or cites the path of a private record (`private/<path>.md`); a citation inside verbatim provenance is counted as INFO, never failed | FAIL |
 | C14 | every `CATALOGS` entry in `.conf` has its `public/<catalog>/` branch; one INFO line when `.conf` has no `CATALOGS` key; not evaluated in template mode | FAIL |
+| C15 | `common/registry.xml` is what its schema says: it parses, its `schema` number is one this release knows, it holds the elements and attributes the schema names and no other, in the schema's order, and every value has its shape; not evaluated without a registry or in template mode | FAIL |
+| C16 | no project in the registry has the workspace's designation for its id; evaluated as C15 is | FAIL |
+| C17 | no two projects and no two modules in the registry share an id, and no branch is recorded twice; evaluated as C15 is | FAIL |
 
 **Rectifying C05 and C06.** Promote or split per the [branch grammar](rules/branch-grammar.md).
 The core has no generated tier; a module that adds one exempts it from these two advisory checks
@@ -79,6 +82,24 @@ tree structurally (`private/`, `private/journal/`) is legal; a path to a record 
 
 **Rectifying C14.** Create the branch from `common/templates/branch`, or remove the entry from
 `CATALOGS` if the catalog was dropped.
+
+C15, C16 and C17 are the registry command's own checks: `cure.sh` runs
+`common/scripts/ac³ registry check` and prints what it finds, or says in one FAIL that the
+registry was not checked when it could not run it. The command alone writes the registry and
+refuses to write one these checks would fail, so a finding means the file was edited by hand or
+merged; the command refuses to work on it until it is sound.
+
+**Rectifying C15.** An unknown `schema` number means a newer release wrote the file: update this
+tree's core files. For anything else, bring back the last sound version
+(`git log -p common/registry.xml` shows what changed), then make the change again with the command.
+
+**Rectifying C16.** The designation stands for the workspace alone. Bring back the last sound
+version and record the project again under three capitals of its own.
+
+**Rectifying C17.** Two machines each gave the same id, or claimed the same branch, and a merge
+kept both. Take one side's file whole (`git checkout --ours` or `--theirs`), then record what the
+other side had with the command, the repeated id respelled: a project keeps the id its branches
+and documents already use, and the other takes a new one.
 
 ## Smells
 
@@ -431,6 +452,7 @@ Every script the tree runs says how it ended in its exit code. The codes, script
 | `common/scripts/smell.sh` | its smell count, capped at 255; 2 usage or refusal | `== SUMMARY: N smell(s) — landed-since-retro=N ==`, then its per-id table, whose last line ends `(rows landed since last retro: N)` |
 | `common/scripts/review.sh` | `cure.sh`'s FAIL count; 2 usage or refusal | the first line, `== review — <tree> — <date> ==`; with `--brief` the one line `review: cure N fail(s) · …` |
 | `common/scripts/find.sh` | 0 a result printed, and `--refs` (with or without `--respell`) whether it found hits or none; 1 nothing found (no branch matches the tags, no keyword match, no file carries the field, nothing cites the leaf, no leaf of that name in scope, no index at the `-x` directory), or a `--refs` run that failed mid-way (a temporary directory not created, a file not rewritten); 2 usage or refusal (no `public/`, a bad `--root`, no terms, a directory or a leaf path that does not exist, a leaf name that matches more than one leaf, `-f` without a key, `--refs` without a prefix or beside another mode, `--moves` without `--refs` or naming no file, `--respell` without both) | none: a result goes to stdout; nothing found and a refusal say so on stderr, `--refs` with no hits prints nothing, and a call without terms prints the usage |
+| `common/scripts/ac³` | 0 done, and for `registry check` nothing found; 1 `registry check` found something, one line per finding; 2 usage or refusal, nothing written, or no working Python | none needed: the codes do not overlap |
 | the template's `init.sh` | 0 done; 2 usage or refusal, nothing written; 1 a failure mid-way, what was written said | none needed: the codes do not overlap |
 | `common/modules/codebase/codebase.py` | 0 clean; 1 drift or a failure; 2 usage or refusal, nothing written | none needed: the codes do not overlap |
 | `common/modules/graphify/graphs.sh` | its FAIL count; 2 usage or refusal, nothing written | the last line, `== graphs: N fail(s), N warning(s) ==` |
@@ -445,6 +467,6 @@ reason on stderr (a module script's reason begins `refused:` or `usage:`; a core
 is wrong, such as `no public/ directory under …` or `unknown argument: …`). So a caller reads the
 code, then looks for the summary line: present, the code is a count; absent, it is a refusal. A
 `--porcelain` run of `meta.sh` prints one line per project, and a refusal prints none. The scripts
-whose codes do not overlap need no such reading: `find.sh`, `init.sh` and `codebase.py`, whose 2
+whose codes do not overlap need no such reading: `find.sh`, `ac³`, `init.sh` and `codebase.py`, whose 2
 is always a refusal (`codebase.py` prints its reason as a `[FAIL]` line). The summary line is also
 the count to trust past 255: an exit status is one byte, so an uncapped count above it wraps.
