@@ -4,8 +4,8 @@
 # installs nothing and needs no secret: each job uses what its runner already has.
 #
 # - Linux and Windows (Git Bash) run every gate: the linter and the smells over the skeleton,
-#   the scripts against the fixture tree, the deploy smoke, each module's own check and the
-#   portable check.
+#   the scripts against the fixture tree, the migration drill, the deploy smoke, each module's
+#   own check and the portable check.
 # - macOS runs the portable check alone. A stock macOS has bash 3.2 and no GNU tools, and the
 #   other gates need bash 4 and GNU tools; tests/portable.sh is written for bash 3.2 and holds
 #   what has to be proven on all three platforms.
@@ -68,6 +68,9 @@ jobs:
 
       - name: The scripts against the fixture tree
         run: bash tests/check.sh < /dev/null
+
+      - name: The migration drill
+        run: bash tests/tools/migrate-drill.sh < /dev/null
 
       - name: Each module's own check
         run: |
