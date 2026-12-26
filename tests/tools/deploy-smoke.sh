@@ -172,6 +172,19 @@ check "a .conf without CATALOGS refuses with exit 2, naming the key" \
 err=$(bash "$INIT" --update --target "$I5" --from "$SRC" 2>&1 >/dev/null); rc=$?
 check "--update on a directory with no .agentcontext refuses with exit 2" \
   '[ $rc -eq 2 ] && printf "%s\n" "$err" | grep -q "no .agentcontext at target"'
+# A machine with no working Python: three stand-ins that fail the version test, first on PATH,
+# so python, python3 and py are each found and each passed over, whatever this machine has.
+NOPY="$TMP/nopy"
+mkdir -p "$NOPY"
+for p in python python3 py; do printf '#!/bin/sh\nexit 1\n' > "$NOPY/$p"; chmod +x "$NOPY/$p"; done
+I5P="$TMP/instance5p"
+err=$(PATH="$NOPY:$PATH" bash "$INIT" --from "$SRC" --target "$I5P" --conf "$CONF" 2>&1 >/dev/null); rc=$?
+check "an install on a machine with no working Python refuses with exit 2, in one line, and writes nothing" \
+  '[ $rc -eq 2 ] && [ "$(printf "%s\n" "$err" | wc -l)" -eq 1 ] && printf "%s\n" "$err" | grep -q "^init.sh: no working Python 3.9 or later" && [ ! -e "$I5P" ]'
+before=$(tree_digest "$I1")
+err=$(PATH="$NOPY:$PATH" bash "$INIT" --update --target "$I1" --from "$SRC" 2>&1 >/dev/null); rc=$?
+check "an update there refuses with the same line and leaves the instance as it was" \
+  '[ $rc -eq 2 ] && printf "%s\n" "$err" | grep -q "^init.sh: no working Python 3.9 or later" && [ "$before" = "$(tree_digest "$I1")" ]'
 
 # -- 10. the first adapter with a payload lays down, and boots -------------------------------------------
 # No harness is spelled here: the adapter is the first directory whose payload holds a file
