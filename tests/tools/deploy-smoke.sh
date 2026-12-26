@@ -12,7 +12,8 @@
 #
 # Prints one [ OK ] / [FAIL] line per assertion ([WARN] and [INFO] never count) and
 # exits with the number of fails. Never copied into an instance. Its temporary
-# directories are removed on exit.
+# directories are removed on exit. A case inside $( ) or <( ) gives its patterns the leading
+# parenthesis: bash before 5.2 misparses one without it.
 
 REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 cd "$REPO" || exit 1
@@ -27,6 +28,8 @@ check() { if eval "$2"; then ok "$1"; else fail "$1"; fi; }   # check <label> <c
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/deploy-smoke.XXXXXX") || { echo "cannot create a temporary directory" >&2; exit 1; }
 trap 'rm -rf "$TMP"' EXIT
 SRC="$TMP/src" CONF="$TMP/my.conf" INIT="$TMP/src/init.sh"
+. "$REPO/scripts/lib-python.sh"
+find_python   # PY_EXE, for json_ok; empty where there is none
 
 # The placeholder residue of an instance, as init.sh defines it: inside the trees any
 # brace pair at all; in the root documents, which name the syntax in prose, a {{ that
@@ -44,8 +47,8 @@ tree_digest() { (cd "$1" && find . -type f ! -path './private/.git/*' -print0 | 
 # The editor reads its workspace and settings files as JSON with comments, so a full-line
 # // comment is stripped before the strict parse.
 json_ok() {
-  if python -c pass >/dev/null 2>&1; then
-    python -I -c 'import json,re,sys; json.loads(re.sub(r"^[ \t]*//.*$", "", open(sys.argv[1], encoding="utf-8").read(), flags=re.M))' "$1"
+  if [ -n "$PY_EXE" ]; then
+    "$PY_EXE" -I -c 'import json,re,sys; json.loads(re.sub(r"^[ \t]*//.*$", "", open(sys.argv[1], encoding="utf-8").read(), flags=re.M))' "$1"
   elif command -v node >/dev/null 2>&1; then
     node -e 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8").replace(/^[ \t]*\/\/.*$/mg, ""))' "$1"
   else
@@ -218,7 +221,7 @@ else
     jn=$((jn + 1)); [ $jrc -eq 0 ] || jbad+="$f "
   done
   check "$jn payload JSON file(s) parse${jbad:+ (bad: $jbad)}" '[ -z "$jbad" ]'
-  mapfile -t hooks < <(cd "$I6" && for f in "${pfiles[@]}"; do case "$f" in *.json) grep -oE '[A-Za-z0-9_./-]*hooks/[A-Za-z0-9_-]+\.sh' "$f" ;; esac; done | sed 's|^.*/\([^/]*/hooks/\)|\1|' | LC_ALL=C sort -u)
+  mapfile -t hooks < <(cd "$I6" && for f in "${pfiles[@]}"; do case "$f" in (*.json) grep -oE '[A-Za-z0-9_./-]*hooks/[A-Za-z0-9_-]+\.sh' "$f" ;; esac; done | sed 's|^.*/\([^/]*/hooks/\)|\1|' | LC_ALL=C sort -u)
   hmiss=""
   for h in "${hooks[@]}"; do [ -f "$I6/$h" ] || hmiss+="$h "; done
   check "the ${#hooks[@]} hook scripts the settings register are present (expected 6)${hmiss:+ (missing: $hmiss)}" \
@@ -435,9 +438,9 @@ else
   (cd "$I7" && sed '1,/^$/d' common/.agentcontext | sha256sum -c --quiet >/dev/null 2>&1); hrc=$?
   check "every hash the moved manifest records verifies" '[ $hrc -eq 0 ]'
   stale=$(sed '1,/^$/d' "$I7/common/.agentcontext" | awk '{ print substr($0, 67) }' | while IFS= read -r p; do
-    case "$p" in .agentcontext|common/.agentcontext) printf '%s ' "$p"; continue ;; esac
+    case "$p" in (.agentcontext|common/.agentcontext) printf '%s ' "$p"; continue ;; esac
     for o in "${MVOLD[@]}"; do
-      case "$o" in */) case "$p" in "$o"*) printf '%s ' "$p" ;; esac ;; *) [ "$p" = "$o" ] && printf '%s ' "$p" ;; esac
+      case "$o" in (*/) case "$p" in ("$o"*) printf '%s ' "$p" ;; esac ;; (*) [ "$p" = "$o" ] && printf '%s ' "$p" ;; esac
     done
   done)
   check "the manifest lists no old path and not itself${stale:+ (listed: $stale)}" '[ -z "$stale" ]'
