@@ -43,8 +43,8 @@ done
 # -- fresh: the working tree deployed with the adapter, every module adopted --------------------
 F="$DIST/fresh" LOG="$DIST/fresh.log"
 : > "$LOG"
-step "$LOG" "init.sh --target dist/fresh --conf my.conf --name Fresh --adapter claude-code" \
-  bash "$INIT" --from "$REPO" --target "$F" --conf "$WORK/my.conf" --name Fresh --adapter claude-code
+step "$LOG" "init.sh --target dist/fresh --conf my.conf --designation QLF --workspace Quillfeather --name Fresh --adapter claude-code" \
+  bash "$INIT" --from "$REPO" --target "$F" --conf "$WORK/my.conf" --designation QLF --workspace Quillfeather --name Fresh --adapter claude-code
 for m in "${MODULES[@]}"; do
   step "$LOG" "init.sh --adopt $m --target dist/fresh" bash "$INIT" --adopt "$m" --target "$F" --from "$REPO"
 done
@@ -69,6 +69,8 @@ else
     sh -c 'printf "%s\n" "" "A local note." >> "$1/rules/branch-grammar.md" && sed -i "s/^_status:_ seed.*$/_status:_ adopted 2026-01-01/" "$1/constitution/history/rulings/rulings.tree-structure.md"' _ "$M"
   step "$LOG" "init.sh --update --target dist/migrated --from <this working tree>" \
     bash "$INIT" --update --target "$M" --from "$REPO"
+  step "$LOG" "common/scripts/ac³ registry init --designation QLF --name Quillfeather, in dist/migrated" \
+    "$M/common/scripts/ac³" registry init --root "$M" --designation QLF --name Quillfeather
   for m in graphify constitution local linkcheck; do
     step "$LOG" "init.sh --adopt $m --target dist/migrated" bash "$INIT" --adopt "$m" --target "$M" --from "$REPO"
   done
@@ -86,7 +88,8 @@ git-ignored, rebuilt from scratch on every run. Each instance's deployer output 
   \`init.sh --adopt\`, the local module's row and scope then added by hand. Read \`common/.agentcontext\`
   for the \`module=\` lines and the hashes.
 - \`migrated/\`: deployed by $OLDREL's own \`init.sh\`, graphify and the constitution copied in by hand,
-  one rule and one ruling edited, then \`--update\` from the working tree, \`--adopt\` for those two and,
+  one rule and one ruling edited, then \`--update\` from the working tree, the registry
+  made by \`ac³ registry init\`, \`--adopt\` for those two and,
   fresh, for local and linkcheck, and the local row and scope added by hand. Its log shows
   the \`moved\` and \`kept\` lines, the hand copy recorded or moved, and the guide named.
 

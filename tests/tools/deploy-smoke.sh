@@ -4,7 +4,8 @@
 # every worked example as of its snapshot date, runs tests/check.sh, the scripts' own
 # check over the fixture tree, updates instances of the last release through the move
 # rule onto the common directory, adopts modules into instances and updates over them, and
-# proves the reference branch's ledger and copied guides, stages a release's tree into the
+# proves the reference branch's ledger and copied guides, proves the registry is made at install,
+# recorded in by an adoption and left alone by every update, stages a release's tree into the
 # staging directory without touching the rest of an instance, and proves that an archive of a
 # tagged commit names its release from its own stamp, whatever it is called.
 #
@@ -30,6 +31,8 @@ trap 'rm -rf "$TMP"' EXIT
 SRC="$TMP/src" CONF="$TMP/my.conf" INIT="$TMP/src/init.sh"
 . "$REPO/scripts/lib-python.sh"
 find_python   # PY_EXE, for json_ok; empty where there is none
+# the two answers every install of this source is given, for the registry
+WS=(--designation QLF --workspace Quillfeather)
 
 # The placeholder residue of an instance, as init.sh defines it: inside the trees any
 # brace pair at all; in the root documents, which name the syntax in prose, a {{ that
@@ -74,7 +77,7 @@ git show HEAD:RELEASE > "$SRC/RELEASE"
 sed -e 's/^CATALOGS=.*/CATALOGS="products projects"/' -e '/^PRIVATE_SCOPES=/d' -e '/^ORCH_BUDGET=/d' \
   "$REPO/blueprint/common/.conf.example" > "$CONF"
 I1="$TMP/instance"
-out=$(bash "$INIT" --from "$SRC" --target "$I1" --conf "$CONF" --name Example 2>&1); rc=$?
+out=$(bash "$INIT" --from "$SRC" --target "$I1" --conf "$CONF" "${WS[@]}" --name Example 2>&1); rc=$?
 printf '%s\n' "$out" | sed 's/^/       /'
 check "install exits 0" '[ $rc -eq 0 ]'
 check "install reports done: <target>" 'printf "%s\n" "$out" | grep -q "^done: $I1\$"'
@@ -113,6 +116,17 @@ check "the release stamp is never laid into an instance: no RELEASE at its root 
   '[ ! -e "$I1/RELEASE" ] && [ -z "$(find "$I1/common" -name RELEASE)" ]'
 root1=$(ls -A "$I1" | LC_ALL=C sort | tr '\n' ' ')   # the fresh root, judged in section 18
 
+REG=common/registry.xml
+check "the install makes the registry and reports it: registry: QLF Quillfeather" \
+  'printf "%s\n" "$out" | grep -qx "registry: QLF Quillfeather" && [ -f "$I1/$REG" ]'
+out=$(cd "$I1/public" && "$I1/common/scripts/ac³" registry show 2>&1); rc=$?
+check "the instance's own ac³ reads it back from inside the tree: the workspace, assigned by the .conf's MY_NAME" \
+  '[ $rc -eq 0 ] && [ "$(printf "%s\n" "$out" | sed "s/, 20[0-9TZ:-]*\$//")" = "$(printf "workspace  QLF  Quillfeather\n  assigned by Sam Example\nmodules: none\nprojects: none")" ]'
+check "the registry is in no manifest, and the command that writes it is" \
+  '! grep -q "  $REG\$" "$I1/common/.agentcontext" && grep -q "  common/scripts/ac³\$" "$I1/common/.agentcontext" && grep -q "  common/scripts/ac3-py/__main__.py\$" "$I1/common/.agentcontext"'
+"$I1/common/scripts/ac³" registry add-project --root "$I1" --id TIL --name Tillwright > /dev/null   # the instance's own from here on
+reg1=$(sha256sum < "$I1/$REG")
+
 # -- 4. the instance lints clean ----------------------------------------------------------------
 cure=$(bash "$I1/common/scripts/cure.sh" --root "$I1" 2>&1); crc=$?
 info "cure: $(printf '%s\n' "$cure" | grep '^== VERDICT')"
@@ -126,6 +140,8 @@ else warn "smell.sh reports $src smell(s):"; bash "$I1/common/scripts/smell.sh" 
 out=$(bash "$INIT" --update --target "$I1" --from "$SRC" 2>&1); rc=$?
 check "update from the same source: 0 moved, 0 replaced, 0 kept, 0 added, 0 removed-upstream" \
   '[ $rc -eq 0 ] && printf "%s\n" "$out" | grep -q "^update: 0 moved, 0 replaced, 0 kept, 0 added, 0 removed-upstream$"'
+check "the update neither writes nor reports the registry the user has recorded a project in" \
+  '[ "$(sha256sum < "$I1/$REG")" = "$reg1" ] && ! printf "%s\n" "$out" | grep -qi registry'
 
 # -- 6. a local edit is kept; a dry run writes nothing ----------------------------------------------
 printf '%s\n' "A local note." >> "$I1/common/rules/branch-grammar.md"
@@ -142,7 +158,7 @@ check "--dry-run writes nothing" '[ "$(tree_digest "$I1")" = "$before" ]'
 
 # -- 7. no private tree -------------------------------------------------------------------------------
 I2="$TMP/instance2"
-out=$(bash "$INIT" --from "$SRC" --target "$I2" --conf "$CONF" --no-private 2>&1); rc=$?
+out=$(bash "$INIT" --from "$SRC" --target "$I2" --conf "$CONF" "${WS[@]}" --no-private 2>&1); rc=$?
 check "--no-private installs, with no private/ directory" '[ $rc -eq 0 ] && [ -d "$I2/public" ] && [ ! -e "$I2/private" ]'
 bash "$I2/common/scripts/cure.sh" --root "$I2" >/dev/null 2>&1; crc=$?
 check "cure.sh reports 0 fails on the instance without a private tree" '[ $crc -eq 0 ]'
@@ -156,7 +172,7 @@ for d in "$SRC"/adapters/*/; do
 done
 [ -n "$STUB" ] || STUB=no-such-adapter
 I3="$TMP/instance3"
-err=$(bash "$INIT" --from "$SRC" --target "$I3" --conf "$CONF" --adapter "$STUB" 2>&1 >/dev/null); rc=$?
+err=$(bash "$INIT" --from "$SRC" --target "$I3" --conf "$CONF" "${WS[@]}" --adapter "$STUB" 2>&1 >/dev/null); rc=$?
 check "--adapter $STUB refuses with exit 2, naming it and listing the adapters" \
   '[ $rc -eq 2 ] && printf "%s\n" "$err" | grep -q "adapter .$STUB. has no payload in this release" && printf "%s\n" "$err" | grep -qE "(stub|written)$"'
 check "nothing written at the refused target" '[ ! -e "$I3" ]'
@@ -164,14 +180,23 @@ check "nothing written at the refused target" '[ ! -e "$I3" ]'
 # -- 9. the other refusals ---------------------------------------------------------------------------------
 I4="$TMP/instance4"
 mkdir -p "$I4" && printf 'x\n' > "$I4/notes.txt"
-err=$(bash "$INIT" --from "$SRC" --target "$I4" --conf "$CONF" 2>&1 >/dev/null); rc=$?
+err=$(bash "$INIT" --from "$SRC" --target "$I4" --conf "$CONF" "${WS[@]}" 2>&1 >/dev/null); rc=$?
 check "a non-empty target refuses with exit 2" \
   '[ $rc -eq 2 ] && printf "%s\n" "$err" | grep -q "target is not empty" && [ "$(ls -A "$I4")" = notes.txt ]'
 grep -v '^CATALOGS=' "$CONF" > "$TMP/bad.conf"
 I5="$TMP/instance5"
-err=$(bash "$INIT" --from "$SRC" --target "$I5" --conf "$TMP/bad.conf" 2>&1 >/dev/null); rc=$?
+err=$(bash "$INIT" --from "$SRC" --target "$I5" --conf "$TMP/bad.conf" "${WS[@]}" 2>&1 >/dev/null); rc=$?
 check "a .conf without CATALOGS refuses with exit 2, naming the key" \
   '[ $rc -eq 2 ] && printf "%s\n" "$err" | grep -q "missing key CATALOGS" && [ ! -e "$I5" ]'
+err=$(bash "$INIT" --from "$SRC" --target "$I5" --conf "$CONF" --designation QLF 2>&1 >/dev/null); rc=$?
+check "an install without both answers for the registry refuses with exit 2, in one line naming the two flags" \
+  '[ $rc -eq 2 ] && [ "$(printf "%s\n" "$err" | wc -l)" -eq 1 ] && printf "%s\n" "$err" | grep -q "^init.sh: an install needs --designation <ABC> and --workspace" && [ ! -e "$I5" ]'
+err=$(bash "$INIT" --from "$SRC" --target "$I5" --conf "$CONF" --designation Qlf --workspace Quillfeather 2>&1 >/dev/null); rc=$?
+check "a designation that is not three capitals refuses with exit 2, in the command's own words" \
+  '[ $rc -eq 2 ] && [ "$(printf "%s\n" "$err" | wc -l)" -eq 1 ] && printf "%s\n" "$err" | grep -q "^init.sh: .*designation is .Qlf., not three capitals" && [ ! -e "$I5" ]'
+out=$(bash "$INIT" --from "$SRC" --target "$I5" --conf "$CONF" "${WS[@]}" --dry-run 2>&1); rc=$?
+check "an install's --dry-run lists the registry among what it would write, and writes nothing" \
+  '[ $rc -eq 0 ] && printf "%s\n" "$out" | grep -qx "would write $I5/$REG" && [ ! -e "$I5" ]'
 err=$(bash "$INIT" --update --target "$I5" --from "$SRC" 2>&1 >/dev/null); rc=$?
 check "--update on a directory with no .agentcontext refuses with exit 2" \
   '[ $rc -eq 2 ] && printf "%s\n" "$err" | grep -q "no .agentcontext at target"'
@@ -181,7 +206,7 @@ NOPY="$TMP/nopy"
 mkdir -p "$NOPY"
 for p in python python3 py; do printf '#!/bin/sh\nexit 1\n' > "$NOPY/$p"; chmod +x "$NOPY/$p"; done
 I5P="$TMP/instance5p"
-err=$(PATH="$NOPY:$PATH" bash "$INIT" --from "$SRC" --target "$I5P" --conf "$CONF" 2>&1 >/dev/null); rc=$?
+err=$(PATH="$NOPY:$PATH" bash "$INIT" --from "$SRC" --target "$I5P" --conf "$CONF" "${WS[@]}" 2>&1 >/dev/null); rc=$?
 check "an install on a machine with no working Python refuses with exit 2, in one line, and writes nothing" \
   '[ $rc -eq 2 ] && [ "$(printf "%s\n" "$err" | wc -l)" -eq 1 ] && printf "%s\n" "$err" | grep -q "^init.sh: no working Python 3.9 or later" && [ ! -e "$I5P" ]'
 before=$(tree_digest "$I1")
@@ -203,7 +228,7 @@ if [ -z "$ADP" ]; then
 else
   PAY="$SRC/adapters/$ADP/payload"
   I6="$TMP/instance6"
-  out=$(bash "$INIT" --from "$SRC" --target "$I6" --conf "$CONF" --adapter "$ADP" 2>&1); rc=$?
+  out=$(bash "$INIT" --from "$SRC" --target "$I6" --conf "$CONF" "${WS[@]}" --adapter "$ADP" 2>&1); rc=$?
   check "--adapter $ADP installs, exit 0" '[ $rc -eq 0 ] && printf "%s\n" "$out" | grep -q "^done: $I6\$"'
   root6=$(ls -A "$I6" | LC_ALL=C sort | tr '\n' ' ')   # the fresh root, judged in section 18
   mapfile -t pfiles < <(cd "$PAY" && find . -type f | sed 's|^\./||' | grep -v '^README\.md$' | LC_ALL=C sort)
@@ -417,6 +442,8 @@ else
   check "the move rule's --dry-run exits 0 and writes nothing" '[ $rc -eq 0 ] && [ "$(tree_digest "$I7")" = "$before" ]'
   out=$(bash "$INIT" --update --target "$I7" --from "$SRC" 2>&1); rc=$?
   printf '%s\n' "$out" > "$TMP/move.txt"
+  check "an instance with no registry is updated, makes none, and the report's last line points at MIGRATE.md" \
+    '[ ! -e "$I7/$REG" ] && tail -n 1 "$TMP/move.txt" | grep -q "^registry: none here; .*MIGRATE\.md"'
   nmv=$(grep -c '^moved ' "$TMP/move.txt")
   check "the update from $OLDREL exits 0 and moves $nmv file(s)" '[ $rc -eq 0 ] && [ "$nmv" -ge 1 ]'
   check "the process files and the renamed agents are among the moves" \
@@ -450,6 +477,17 @@ else
   check "the update names the $OV migration guide" 'grep -qx "guide: migrations/$OV.md" "$TMP/move.txt"'
   out=$(bash "$INIT" --update --target "$I7" --from "$SRC" 2>&1); rc=$?
   check "a second update moves nothing" '[ $rc -eq 0 ] && printf "%s\n" "$out" | grep -q "^update: 0 moved, "'
+
+  before=$(tree_digest "$I7")
+  err=$(bash "$INIT" --adopt graphify --target "$I7" --from "$SRC" 2>&1 >/dev/null); rc=$?
+  check "--adopt on an instance with no registry refuses with exit 2, naming it and MIGRATE.md, and writes nothing" \
+    '[ $rc -eq 2 ] && [ "$(printf "%s\n" "$err" | wc -l)" -eq 1 ] && printf "%s\n" "$err" | grep -q "^init.sh: no $REG in this instance.*MIGRATE\.md" && [ "$(tree_digest "$I7")" = "$before" ]'
+  # the registry made after the update, as a migration makes it, by the instance's own command
+  (cd "$I7" && common/scripts/ac³ registry init --designation QLF --name Quillfeather >/dev/null 2>&1); rc=$?
+  reg7=$(sha256sum < "$I7/$REG")
+  out=$(bash "$INIT" --update --target "$I7" --from "$SRC" 2>&1)
+  check "made after the update by the instance's own ac³, the registry is left as it is by the next one" \
+    '[ $rc -eq 0 ] && [ "$(sha256sum < "$I7/$REG")" = "$reg7" ] && ! grep -q "  $REG\$" "$I7/common/.agentcontext" && ! printf "%s\n" "$out" | grep -qi registry'
 
   # (b) a kept root document asks for the linter
   I8="$TMP/instance8"
@@ -488,6 +526,8 @@ ngf=$(cd "$SRC/modules/graphify" && find . -type f | wc -l | tr -d ' ')
 out=$(bash "$INIT" --adopt graphify --target "$I1" --from "$SRC" 2>&1); rc=$?
 check "--adopt of a module already in place records it with nothing copied: 1 differs, $((ngf - 1)) match" \
   '[ $rc -eq 0 ] && printf "%s\n" "$out" | grep -qx "differs common/modules/graphify/README.md" && printf "%s\n" "$out" | grep -q "^recorded graphify, already at common/modules/graphify/: $((ngf - 1)) match, 1 differ, 0 missing"'
+check "the registry records it beside the project the user recorded, in the same run" \
+  'printf "%s\n" "$out" | grep -qx "registry: module graphify recorded" && grep -qx "    <module id=\"graphify\"/>" "$I1/$REG" && grep -q "<project id=\"TIL\"" "$I1/$REG"'
 check "the manifest carries module=graphify and the release's hash for each of its $ngf files" \
   'grep -qx "module=graphify" "$I1/common/.agentcontext" && [ "$(grep -c "  common/modules/graphify/" "$I1/common/.agentcontext")" -eq "$ngf" ] && grep -q "^$(sha256sum < "$SRC/modules/graphify/README.md" | cut -c1-64)  common/modules/graphify/README.md$" "$I1/common/.agentcontext"'
 out=$(bash "$INIT" --update --target "$I1" --from "$SRC" 2>&1); rc=$?
@@ -500,13 +540,15 @@ check "a second --adopt of the module refuses with exit 2 and writes nothing" \
 
 # (b) A fresh instance adopts two modules, one of each kind: a script module and a tree module.
 I9="$TMP/instance9"
-bash "$INIT" --from "$SRC" --target "$I9" --conf "$CONF" >/dev/null 2>&1
+bash "$INIT" --from "$SRC" --target "$I9" --conf "$CONF" "${WS[@]}" >/dev/null 2>&1
 before=$(tree_digest "$I9")
 out=$(bash "$INIT" --adopt codebase --target "$I9" --from "$SRC" --dry-run 2>&1); rc=$?
 check "--adopt --dry-run exits 0 and writes nothing" '[ $rc -eq 0 ] && [ "$(tree_digest "$I9")" = "$before" ]'
 arc=0
 for m in constitution codebase; do bash "$INIT" --adopt "$m" --target "$I9" --from "$SRC" >/dev/null 2>&1 || arc=1; done
 check "--adopt constitution and --adopt codebase exit 0" '[ $arc -eq 0 ]'
+check "the registry records both modules, sorted" \
+  '[ "$(sed -n "s/^ *<module id=\"\(.*\)\"\/>\$/\1/p" "$I9/$REG" | tr "\n" " ")" = "codebase constitution " ]'
 check "the constitution's tree/ is laid at constitution/ byte for byte, its README left in the release" \
   'diff -r -q "$SRC/modules/constitution/tree" "$I9/constitution" >/dev/null && [ ! -e "$I9/constitution/README.md" ]'
 check "the codebase module is laid whole at common/modules/codebase/ byte for byte" \
@@ -539,6 +581,13 @@ before=$(tree_digest "$I2")
 err=$(bash "$INIT" --adopt local --target "$I2" --from "$SRC" 2>&1 >/dev/null); rc=$?
 check "the local module on an instance without a private tree refuses with exit 2 and writes nothing" \
   '[ $rc -eq 2 ] && printf "%s\n" "$err" | grep -q "goes into the private tree" && [ "$(tree_digest "$I2")" = "$before" ]'
+
+cp "$I9/$REG" "$TMP/reg9.xml"; cp "$SRC/tests/registry/broken/C17.duplicate-project.xml" "$I9/$REG"
+before=$(tree_digest "$I9")
+err=$(bash "$INIT" --adopt linkcheck --target "$I9" --from "$SRC" 2>&1 >/dev/null); rc=$?
+check "--adopt on an instance whose registry is not sound refuses with exit 2, giving the finding, and writes nothing" \
+  '[ $rc -eq 2 ] && printf "%s\n" "$err" | grep -q "^init.sh: $REG is not sound, .*C17" && [ "$(tree_digest "$I9")" = "$before" ]'
+cp "$TMP/reg9.xml" "$I9/$REG"
 
 # (d) An update from a source with one changed and one new module file, one removed, one changed
 # seed and one changed ruling the user had marked adopted, over one module file edited locally.
@@ -609,6 +658,8 @@ check "the refusal of an unknown module lists the release's modules, linkcheck a
 out=$(bash "$INIT" --adopt local --target "$I1" --from "$SRC" 2>&1); rc=$?
 check "--adopt local exits 0 and lays tree/ at private/local/ byte for byte, its README left in the release" \
   '[ $rc -eq 0 ] && diff -r -q "$SRC/modules/local/tree" "$I1/private/local" >/dev/null && [ ! -e "$I1/private/local/README.md" ]'
+check "the registry does not record the local module, and the report says so in one line" \
+  '! grep -q "id=\"local\"" "$I1/$REG" && [ "$(printf "%s\n" "$out" | grep "^registry: ")" = "registry: module local is not recorded there: it lives in the private tree" ]'
 nlo=$(cd "$SRC/modules/local/tree" && find . -type f | wc -l | tr -d ' ')
 check "the manifest carries module=local and one hash for each of its $nlo files" \
   'grep -qx "module=local" "$I1/common/.agentcontext" && [ "$(grep -c "  private/local/" "$I1/common/.agentcontext")" -eq "$nlo" ]'
@@ -628,7 +679,7 @@ check "with the row appended to private/.index.md, cure.sh reports 0 fails${rc:+
 # appends its line, 0 file(s) for a module recorded in place. Outside common/ nothing moves.
 outside() { (cd "$1" && find . -type f ! -path './common/*' ! -path './private/.git/*' -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum); }
 I11="$TMP/instance11"; L11="$I11/common/reference/updates.md"
-bash "$INIT" --from "$SRC" --target "$I11" --conf "$CONF" >/dev/null 2>&1
+bash "$INIT" --from "$SRC" --target "$I11" --conf "$CONF" "${WS[@]}" >/dev/null 2>&1
 check "a fresh instance carries common/reference/ with its index and the refusal table, and no ledger" \
   '[ -f "$I11/common/reference/.index.md" ] && [ -f "$I11/common/reference/refusals.md" ] && [ ! -e "$L11" ] && [ ! -e "$I11/common/reference/migrations" ]'
 lines() { grep -c '^- ' "$L11" 2>/dev/null || true; }
@@ -677,7 +728,7 @@ check "the instance with a ledger and a copied guide lints with 0 fails" '[ $crc
 # for real holds every staged file's bytes but the kept one's. The refusals write nothing.
 G=(git -c user.name=smoke -c user.email=smoke@example.invalid -c core.autocrlf=false -c core.safecrlf=false)
 I12="$TMP/instance12"; M12="$I12/common/.agentcontext"; STG="$I12/common/staging"
-bash "$INIT" --from "$SRC" --target "$I12" --conf "$CONF" >/dev/null 2>&1
+bash "$INIT" --from "$SRC" --target "$I12" --conf "$CONF" "${WS[@]}" >/dev/null 2>&1
 check "a fresh instance carries common/staging/ holding its .gitignore alone, recorded in the manifest" \
   '[ "$(ls -A "$STG")" = .gitignore ] && [ "$(cat "$STG/.gitignore")" = "$(printf "*\n!.gitignore")" ] && grep -q "  common/staging/.gitignore$" "$M12"'
 bash "$INIT" --adopt codebase --target "$I12" --from "$SRC" >/dev/null 2>&1
@@ -701,6 +752,8 @@ printf '%s\n' "$out" > "$TMP/stage.txt"
 nst=$(cd "$STG/working-tree" && find . -type f | wc -l | tr -d ' ')
 check "--stage exits 0 and ends naming the staged tree and its $nst file(s)" \
   '[ $rc -eq 0 ] && [ "$(tail -n 1 "$TMP/stage.txt")" = "staged: common/staging/working-tree/, $nst file(s); nothing written outside common/staging/" ]'
+check "--stage stages no registry and says nothing of the instance's own" \
+  '[ -f "$I12/$REG" ] && [ ! -e "$STG/working-tree/$REG" ] && ! grep -qi "registry" "$TMP/stage.txt"'
 check "--stage prints the update's own report: replaced, added and kept as a dry run says" \
   '[ "$(grep -vE "^(laid |staged: )" "$TMP/stage.txt")" = "$(printf "%s\n" "$dry" | grep -v "^dry-run: ")" ] && grep -qx "replaced common/rules/design-tier.md" "$TMP/stage.txt" && grep -qx "added .vscode/extensions.json" "$TMP/stage.txt" && grep -qx "kept common/rules/branch-grammar.md (changed locally)" "$TMP/stage.txt"'
 check "--stage lays the staging directory's .gitignore on an instance that had none" \
@@ -742,7 +795,7 @@ check "--stage without --update refuses with exit 2 and writes nothing" \
 # takes the one the directory spells, else the highest. This repository's tags are never touched.
 SR="$TMP/stamp"; RP="$SR/repo"
 refof() { sed -n 's/^ref=//p' "$1/common/.agentcontext" 2>/dev/null; }
-lay() { bash "$INIT" --from "$1" --target "$2" --conf "$CONF" --no-private >/dev/null 2>&1; }
+lay() { bash "$INIT" --from "$1" --target "$2" --conf "$CONF" "${WS[@]}" --no-private >/dev/null 2>&1; }
 unpack() { mkdir -p "$SR/x" && "${G[@]}" -C "$RP" archive --format=tar.gz --prefix="$2/" "$1" | tar -xz -C "$SR/x"; }
 mkdir -p "$RP" && cp -R "$SRC/." "$RP/"
 "${G[@]}" -C "$RP" init -q && "${G[@]}" -C "$RP" add -A && "${G[@]}" -C "$RP" commit -q -m "chore: a release" \

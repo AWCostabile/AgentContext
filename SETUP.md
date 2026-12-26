@@ -15,6 +15,8 @@ Ask these questions first and keep the answers; several steps use them.
 5. **An adapter, or none?** An adapter adds what one agent harness can enforce on top of the plain tree. With none, the tree works on convention and the linter. The deployer prints the list of adapters it ships; pick one of those names or leave it out.
 6. **How the agent should speak**: how technical (`beginner`, `junior`, `mid`, `senior`) and in what tone (`casual`, `direct`, `friendly`, `reserved`). These fill the `AI_` lines.
 7. **Which repositories sit beside the tree?** The folder names of the product repositories the tree will describe, each a sibling directory of the instance. They become the workspace file's folders at deploy (step 3), and every later step that reads "the repository beside the instance, as the workspace sees it" reads that file.
+8. **What is the workspace called?** The one name for everything the tree describes, often the organisation's own, for example `Quillfeather`.
+9. **Which three capitals stand for it?** Its designation, for example `QLF`: three letters, A to Z. It is given once, and no project in the tree may ever take it. This answer and the eighth go into the registry, `common/registry.xml`, which names the workspace, its modules and its projects with who assigned each three-letter id and when.
 
 ## 0. Requirements
 
@@ -50,7 +52,7 @@ curl -fsSL https://github.com/AWCostabile/AgentContext/archive/refs/tags/v0.6.0.
 cp AgentContext-0.6.0/blueprint/common/.conf.example ./my.conf
 ```
 
-Then edit `my.conf` from the user's answers: the `AI_` lines, the `MY_` lines and `CATALOGS`. Delete the `PRIVATE_SCOPES` line: the example's value names the example's own catalogs, and with the line absent the deployer derives it from `CATALOGS` plus `journal`. If the user asked for a specific search scope, respell the line instead, naming only their catalogs and `journal`. Leave `ORCH_BUDGET` as it is unless the user asked for something specific.
+Then edit `my.conf` from the user's answers: the `AI_` lines, the `MY_` lines and `CATALOGS`. `MY_ID` is optional, the user's identity at their workplace, recorded in the registry beside their name: uncomment and fill it if they have one. Delete the `PRIVATE_SCOPES` line: the example's value names the example's own catalogs, and with the line absent the deployer derives it from `CATALOGS` plus `journal`. If the user asked for a specific search scope, respell the line instead, naming only their catalogs and `journal`. Leave `ORCH_BUDGET` as it is unless the user asked for something specific.
 
 **Check**
 
@@ -62,21 +64,27 @@ prints `8`; `grep '^CATALOGS=' my.conf` shows the user's catalogs in quotes; and
 
 ## 3. Deploy
 
-**Run** (drop `--no-private` if the user wants a private tree; add `--adapter <name>` if they chose one; add `--name <RepositoryName>` if the directory's basename is not the name they want; one `--sibling <name>` per repository from the seventh answer)
+**Run** (drop `--no-private` if the user wants a private tree; add `--adapter <name>` if they chose one; add `--name <RepositoryName>` if the directory's basename is not the name they want; one `--sibling <name>` per repository from the seventh answer; the workspace's name and its three capitals are the eighth and ninth)
 
 ```
-bash AgentContext-0.6.0/init.sh --target <path> --conf ./my.conf --sibling <name>
+bash AgentContext-0.6.0/init.sh --target <path> --conf ./my.conf --designation <ABC> --workspace "<name>" --sibling <name>
 ```
 
-**Check**: the output is one line per stage, `copied N files`, `catalogs: <the catalogs>`, `private: initialised` (or `skipped`), `workspace: <RepositoryName>.code-workspace` and `manifest: N core files`, then, with an adapter, `adapter: <name>` and last `done: <path>`. Without an adapter, `done: <path>` is followed by `adapters (none laid down; pass --adapter <name> for a written one):` and one line per adapter the release ships, each marked `written` or `stub`. Then:
+**Check**: the output is one line per stage, `copied N files`, `catalogs: <the catalogs>`, `private: initialised` (or `skipped`), `workspace: <RepositoryName>.code-workspace`, `registry: <ABC> <name>` and `manifest: N core files`, then, with an adapter, `adapter: <name>` and last `done: <path>`. Without an adapter, `done: <path>` is followed by `adapters (none laid down; pass --adapter <name> for a written one):` and one line per adapter the release ships, each marked `written` or `stub`. Then:
 
 ```
 grep -rlE '\{\{[A-Za-z]' --exclude-dir=.git <path> | grep -v '/templates/'
 ```
 
-prints nothing: no placeholder is left outside the templates directory (the core documents mention the placeholder syntax itself, which is why the check looks for a brace pair followed by a letter). `<path>/public/` holds one directory per catalog beside the two reserved branches the skeleton ships, `misc/` and `scratch-tools/`, and no `catalog/`; `<path>/common/.agentcontext` exists and its `ref=` line names the release; `<path>/<RepositoryName>.code-workspace` exists and its `folders` name the tree, the private tree when there is one, and each `--sibling`; with a private tree, `<path>/private/.git` exists.
+prints nothing: no placeholder is left outside the templates directory (the core documents mention the placeholder syntax itself, which is why the check looks for a brace pair followed by a letter). `<path>/public/` holds one directory per catalog beside the two reserved branches the skeleton ships, `misc/` and `scratch-tools/`, and no `catalog/`; `<path>/common/.agentcontext` exists and its `ref=` line names the release; `<path>/<RepositoryName>.code-workspace` exists and its `folders` name the tree, the private tree when there is one, and each `--sibling`; with a private tree, `<path>/private/.git` exists. Last, the registry read back:
 
-If the deployer refuses, it exits 2 and the last line of its error output, prefixed `init.sh:`, says why: a non-empty target, a missing `.conf` key, a catalog name that is not lowercase letters, digits and hyphens, an adapter with no payload in this release. Fix the cause and run it again; it builds the instance in a staging directory and writes nothing to the target when it refuses.
+```
+cd <path> && common/scripts/ac³ registry show
+```
+
+prints `workspace  <ABC>  <name>`, then `assigned by` with the user's name and the time of the install in UTC, then `modules: none` and `projects: none`. `ac³` is the tree's own command and the only thing that writes the registry: never edit that file by hand.
+
+If the deployer refuses, it exits 2 and the last line of its error output, prefixed `init.sh:`, says why: a non-empty target, a designation that is not three capitals, a missing `.conf` key, a catalog name that is not lowercase letters, digits and hyphens, an adapter with no payload in this release. Fix the cause and run it again; it builds the instance in a staging directory and writes nothing to the target when it refuses.
 
 ## 4. Verify the tree
 
@@ -120,7 +128,7 @@ Then follow the comment at the top of the copy's `.index.md`: replace every `{{ 
 
 **Check**: `grep -rn '{{' public/<catalog>/<Name>` prints nothing; `bash common/scripts/cure.sh` ends with 0 fails. Commit.
 
-The steps below are optional modules, in the order they are best adopted: what concerns the instance and this machine first, then the process law, then the repository's workflow, then the two generated tiers with their installs, and last the user's own private branch and the link check. Each is laid down by the deployer, `init.sh --adopt <module>`, run from the scratch directory as in step 3: it copies the module to its place and records it in `common/.agentcontext` (the ledger `common/reference/updates.md` gains a line naming it), so a later update refreshes it file by file as it does the core. The change-log module alone is copied by hand, because it belongs to each repository rather than to the tree.
+The steps below are optional modules, in the order they are best adopted: what concerns the instance and this machine first, then the process law, then the repository's workflow, then the two generated tiers with their installs, and last the user's own private branch and the link check. Each is laid down by the deployer, `init.sh --adopt <module>`, run from the scratch directory as in step 3: it copies the module to its place and records it in `common/.agentcontext` (the ledger `common/reference/updates.md` gains a line naming it), so a later update refreshes it file by file as it does the core, and in the registry, so every user of the tree sees which modules it has; the output says so in its `registry:` line. The local module is the exception: it lives in the private tree, so the registry, which is communal, does not record it. The change-log module alone is copied by hand, because it belongs to each repository rather than to the tree.
 
 ## 7. Project context retention (optional)
 
@@ -303,7 +311,7 @@ bash common/modules/linkcheck/linkcheck.sh
 
 ## How to update
 
-A release of the template changes the core files an instance received: everything under `common/` (`scripts/`, `rules/`, `templates/`, `reference/`, `staging/.gitignore`, `HYGIENE.md`, `.conf.example`), `.vscode/`, `AGENTS.md`, `README.md`, an adapter's payload, and every module adopted with `--adopt` (the steps above), file by file as the core. It never changes what the user has filed: `public/`, `private/`, `.conf`, the workspace file. The manifest `common/.agentcontext` records the release installed and a hash of every core file, so the update can tell a file the user edited from one they left alone. (An instance deployed before the common directory keeps its manifest at the root; the update reads it there and rewrites it under `common/`.)
+A release of the template changes the core files an instance received: everything under `common/` (`scripts/`, `rules/`, `templates/`, `reference/`, `staging/.gitignore`, `HYGIENE.md`, `.conf.example`), `.vscode/`, `AGENTS.md`, `README.md`, an adapter's payload, and every module adopted with `--adopt` (the steps above), file by file as the core. It never changes what the user has filed: `public/`, `private/`, `.conf`, the workspace file, the registry `common/registry.xml`. The manifest `common/.agentcontext` records the release installed and a hash of every core file, so the update can tell a file the user edited from one they left alone. (An instance deployed before the common directory keeps its manifest at the root; the update reads it there and rewrites it under `common/`.)
 
 Always run the update with the **new** release's `init.sh`: an older one cannot read a newer layout. When the update keeps a file, it names the migration guides that apply (`migrations/<version>.md` in the template repository, one per release, read in order from the instance's own) and copies each into the instance as `common/reference/migrations/<version>.md`; they say what to finish by hand.
 
@@ -325,6 +333,8 @@ bash AgentContext-<tag without v>/init.sh --update --target <path> --ref <tag>
 - `added`: a core file new in this release;
 - `removed-upstream`: a core file the release no longer ships; the local copy stays;
 - `removed-upstream module <name> (its files stay)`: an adopted module the release no longer ships; its `module=` line leaves the manifest and its files stay where they are.
+
+On an instance with no registry the last line is `registry: none here; the template's MIGRATE.md makes common/registry.xml`: the update is done, and `--adopt` refuses until the registry is made.
 
 After the summary, `run bash common/scripts/cure.sh: N kept file(s) may name moved paths` means an edited root document (an `AGENTS.md`, say) still names old paths, and `guide: migrations/<version>.md` names each guide to read, copied into `common/reference/migrations/`. An update that wrote something, or came from another release, has appended one line to `common/reference/updates.md`, `- YYYY-MM-DD — update <from> → <to>:` and the counts; `tail -n 1 common/reference/updates.md` shows it. Then run step 4 again (`cure.sh` at 0 fails) and commit:
 
@@ -352,6 +362,8 @@ The skeleton carries `{{ }}` placeholders. The deployer resolves every one outsi
 | the skeleton's set-up comments | removed; the deployer did what they describe |
 
 `common/templates/` keeps its placeholders on purpose: those files are copied by hand when a branch or a product is added, and the linter never reads them as part of the tree.
+
+The registry, `common/registry.xml`, is made at install from the two answers the flags carry, by the tree's own command, and is the instance's from then on: it is in no manifest, and no update writes, replaces, stages or reports it.
 
 Besides the core it lays, the deployer keeps two things of its own in `common/reference/`, neither shipped nor recorded in the manifest: `updates.md`, the ledger it appends one line to per update that wrote something or came from another release and per adoption (the one file it appends to rather than replaces), and `migrations/`, the guides an update named. Both appear with the first run that writes them. Beside it, `common/staging/` is a working directory: only its `.gitignore` is laid and recorded, it ignores everything else in it, `--stage` writes a release's tree there, and the deployer never empties it.
 

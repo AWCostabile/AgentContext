@@ -2,9 +2,9 @@
 # init.sh — deploy a knowledge-tree instance from this template, or update one.
 #
 # Usage:
-#   init.sh --target <dir> [--conf <file>] [--name <RepositoryName>]
-#           [--from <dir|archive.tar.gz>] [--no-private] [--sibling <RepoName>]...
-#           [--adapter <name>] [--dry-run]
+#   init.sh --target <dir> --designation <ABC> --workspace "<name>" [--conf <file>]
+#           [--name <RepositoryName>] [--from <dir|archive.tar.gz>] [--no-private]
+#           [--sibling <RepoName>]... [--adapter <name>] [--dry-run]
 #   init.sh --update --target <dir> (--ref <tag> | --from <dir|archive.tar.gz>) [--stage] [--dry-run]
 #   init.sh --adopt <module> --target <dir> [--ref <tag> | --from <dir|archive.tar.gz>] [--dry-run]
 #   init.sh --help
@@ -14,10 +14,18 @@
 #
 # Install (the first form) copies the skeleton to <dir>, resolves its placeholders from a
 # .conf, initialises the private tree as a repository of its own, writes the workspace
-# file and records the manifest common/.agentcontext.
+# file, has the tree's own command make the registry common/registry.xml, and records the
+# manifest common/.agentcontext. The registry is the instance's from then on: it is in no
+# manifest, and no update writes, replaces, stages or reports it.
 #   --target <dir>    the instance: must not exist, or be empty, or hold only a .conf
+#   --designation <ABC>
+#                     the three capitals that stand for the workspace, in the registry. Required
+#   --workspace <name>
+#                     what the workspace is called, in the registry. Required
 #   --conf <file>     the .conf to deploy with; default <dir>/.conf. Required keys:
 #                     CATALOGS, MY_NAME, MY_NICK, MY_PRONOUNS, MY_ROLE, MY_USER.
+#                     MY_NAME, with MY_ID when it is set, is who the registry records as having
+#                     assigned the designation.
 #                     PRIVATE_SCOPES absent: written as the catalogs plus journal;
 #                     ORCH_BUDGET absent: written as full
 #   --name <name>     the repository name; default the basename of <dir>. The workspace
@@ -33,8 +41,9 @@
 # Update (the second form) brings the core files of an instance up to another release:
 # common/ (scripts/, rules/, templates/, reference/, staging/.gitignore, HYGIENE.md, .conf.example), .vscode/, AGENTS.md,
 # README.md and the adapter's payload. A core file edited locally is kept and reported, never
-# overwritten; public/, private/, .conf, .gitignore, .gitattributes and the workspace file are
-# never touched. The paths a release moved are listed in its MOVES file, one "<old> <new>"
+# overwritten; public/, private/, .conf, .gitignore, .gitattributes, the workspace file and the
+# registry are never touched; an instance with no registry is updated, and the report ends saying
+# there is none and that MIGRATE.md makes it. The paths a release moved are listed in its MOVES file, one "<old> <new>"
 # pair per line (a trailing / for a directory prefix): an untouched file at an old name is
 # moved, and its old name removed with any directory it leaves empty; an edited one stays at
 # its old name beside the release's copy at the new one. When a file is kept, the template's
@@ -67,7 +76,10 @@
 # reported as matching the release or differing from it; one at the old place MOVES names for it
 # (a module copied in by hand before the common directory) is moved file by file as an update
 # moves the core. The ledger common/reference/updates.md gains "- YYYY-MM-DD — adopt <module>:
-# N file(s)", N the files written (0 for a module recorded in place). The change-log module is
+# N file(s)", N the files written (0 for a module recorded in place). The module is recorded in
+# the registry too, by the tree's own command, but the local module, which is private where the
+# registry is communal; so an instance with no registry, or one that is not sound, is refused
+# before anything is laid. The change-log module is
 # refused: its workflow goes into a repository's .github/workflows/, never an instance. The
 # source defaults to the directory init.sh lives in.
 #   --ref <tag>       fetch the module from that release of the upstream repository
@@ -97,6 +109,11 @@ MANIFEST=common/.agentcontext OLD_MANIFEST=.agentcontext
 # The reference branch's two deployer-kept paths, never in the manifest: the ledger, the one
 # file the deployer appends to, and the migration guides an update copied in.
 LEDGER=common/reference/updates.md GUIDES=common/reference/migrations
+# The registry of the workspace, its modules and its projects: made once, at install, and written
+# by the tree's own command alone. It is the instance's, never a core file.
+REGISTRY=common/registry.xml
+# The two flags an install makes it from.
+DESIGNATION_FLAG=--designation WORKSPACE_FLAG=--workspace
 # The staging directory: a working directory that ignores its own contents, where --stage
 # writes a release's tree under the release's name.
 STAGING=common/staging
@@ -124,7 +141,7 @@ ledger() {
 }
 
 # -- arguments ------------------------------------------------------------------
-MODE=install TARGET="" CONF="" NAME="" FROM="" REF="" ADAPTER="" ADOPT="" NO_PRIVATE=0 DRY=0 STAGE_RUN=0
+MODE=install TARGET="" CONF="" NAME="" FROM="" REF="" ADAPTER="" ADOPT="" DESIGNATION="" WORKSPACE="" NO_PRIVATE=0 DRY=0 STAGE_RUN=0
 SIBLINGS=()
 need_value() { [ $# -ge 2 ] && [ -n "$2" ] || refuse "$1 needs a value (see --help)"; }
 one_mode()   { [ "$MODE" = install ] || refuse "--update and --adopt are separate runs (see --help)"; }
@@ -139,6 +156,8 @@ while [ $# -gt 0 ]; do
     --from)       need_value "$@"; FROM=$2; shift ;;
     --ref)        need_value "$@"; REF=$2; shift ;;
     --adapter)    need_value "$@"; ADAPTER=$2; shift ;;
+    "$DESIGNATION_FLAG") need_value "$@"; DESIGNATION=$2; shift ;;
+    "$WORKSPACE_FLAG")   need_value "$@"; WORKSPACE=$2; shift ;;
     --sibling)    need_value "$@"; SIBLINGS+=("$2"); shift ;;
     --no-private) NO_PRIVATE=1 ;;
     --stage)      STAGE_RUN=1 ;;
@@ -153,7 +172,7 @@ TARGET=${TARGET%/}
 if [ "$MODE" = install ]; then
   [ -z "$REF" ] || refuse "--ref is for --update and --adopt only"
 else
-  [ -z "$CONF$NAME$ADAPTER" ] && [ $NO_PRIVATE -eq 0 ] && [ ${#SIBLINGS[@]} -eq 0 ] \
+  [ -z "$CONF$NAME$ADAPTER$DESIGNATION$WORKSPACE" ] && [ $NO_PRIVATE -eq 0 ] && [ ${#SIBLINGS[@]} -eq 0 ] \
     || refuse "--$MODE takes only --target, --ref or --from,$([ "$MODE" = update ] && printf ' --stage') and --dry-run"
   if [ "$MODE" = update ]; then
     { [ -n "$REF" ] && [ -z "$FROM" ]; } || { [ -z "$REF" ] && [ -n "$FROM" ]; } \
@@ -290,12 +309,13 @@ lay_payload() {   # lay_payload <adapter> <dest>
     mkdir -p "$2/$(dirname "$p")" && cp "$SRC/adapters/$1/payload/$p" "$2/$p" || return 1
   done < <(payload_files "$SRC/adapters/$1")
 }
-# core_list <root> <adapter>: the core paths present under <root>, sorted; never the manifest
+# core_list <root> <adapter>: the core paths present under <root>, sorted; never the manifest,
+# nor the registry
 core_list() {
   local root=$1 d f
   (
     cd "$root" || exit 1
-    for d in $CORE_DIRS; do [ -d "$d" ] && find "$d" -type f ! -path "$MANIFEST"; done
+    for d in $CORE_DIRS; do [ -d "$d" ] && find "$d" -type f ! -path "$MANIFEST" ! -path "$REGISTRY"; done
     for f in $CORE_FILES; do [ -f "$f" ] && printf '%s\n' "$f"; done
     if [ -n "$2" ]; then
       payload_files "$SRC/adapters/$2" | while IFS= read -r f; do [ -f "$f" ] && printf '%s\n' "$f"; done
@@ -309,6 +329,17 @@ hashes() {
   [ ${#list[@]} -gt 0 ] || return 0
   (cd "$1" && sha256sum -- "${list[@]}") \
     | awk '{ h = $1; print h "  " substr($0, length(h) + 3) }' | LC_ALL=C sort -k2
+}
+
+# -- the registry -----------------------------------------------------------------------------
+# registry <verb> [args...]: the tree's own command, run from the release. REG_SAYS is what it
+# printed, REG_LINE the first line of it without the command's name; the return is its exit code.
+registry() {
+  local rc
+  [ -f "$SRC/scripts/ac3-py/__main__.py" ] || refuse "the source has no scripts/ac3-py/: $REGISTRY needs a release that ships it"
+  REG_SAYS=$(PYTHONDONTWRITEBYTECODE=1 PYTHONUTF8=1 "$PY_EXE" "$SRC/scripts/ac3-py" registry "$@" 2>&1); rc=$?
+  REG_LINE=${REG_SAYS%%$'\n'*}; REG_LINE=${REG_LINE#ac³: }
+  return $rc
 }
 
 # -- modules ----------------------------------------------------------------------------------
@@ -523,6 +554,9 @@ if [ "$MODE" = update ]; then
       printf '%s\n' "$v"
     done < <(for g in "$SRC"/migrations/[0-9]*.md; do [ -f "$g" ] && basename "$g" .md; done | sort -V)
   }
+  registry_note() {   # the last line of the report, on an instance with no registry
+    [ -f "$TARGET/$REGISTRY" ] || say "registry: none here; the template's MIGRATE.md makes $REGISTRY"
+  }
   advice() {
     local v
     [ $n_mv -gt 0 ] && [ $n_rootkept -gt 0 ] \
@@ -532,6 +566,7 @@ if [ "$MODE" = update ]; then
   if [ $DRY -eq 1 ]; then
     say "$summary"
     advice
+    registry_note
     [ $STAGE_RUN -eq 1 ] && say "would stage: $STAGING/$SRC_REF/, ${#UP[@]} file(s)"
     say "dry-run: nothing written to $TARGET"
     exit 0
@@ -541,6 +576,7 @@ if [ "$MODE" = update ]; then
   if [ $STAGE_RUN -eq 1 ]; then
     say "$summary"
     advice
+    registry_note
     if [ ! -f "$TARGET/$STAGING/.gitignore" ]; then
       mkdir -p "$TARGET/$STAGING" || die "creating $STAGING/ (nothing written)"
       if [ -f "$UPDIR/$STAGING/.gitignore" ]; then cp "$UPDIR/$STAGING/.gitignore" "$TARGET/$STAGING/.gitignore"
@@ -600,6 +636,7 @@ if [ "$MODE" = update ]; then
     done
   done
   say "manifest: ref=$SRC_REF, $((${#NEWHASH[@]} - nmod)) core files${MODS_OUT[*]:+, $nmod module files (${MODS_OUT[*]})}"
+  registry_note
   exit 0
 fi
 
@@ -627,6 +664,19 @@ if [ "$MODE" = adopt ]; then
   for m in "${MODULES[@]}"; do
     [ "$m" = "$ADOPT" ] && refuse "module '$ADOPT' is already recorded in $MANIFEST: --update refreshes it"
   done
+  [ -f "$TARGET/$REGISTRY" ] \
+    || refuse "no $REGISTRY in this instance, where an adopted module is recorded: the template's MIGRATE.md makes it"
+  registry check --root "$TARGET"
+  case $? in
+    0) ;;
+    1) refuse "$REGISTRY is not sound, so nothing can be recorded in it: $REG_LINE" ;;
+    *) die "checking $REGISTRY: $REG_LINE (nothing written)" ;;
+  esac
+  # the registry is communal: a module of the private tree is not recorded there
+  case "$DEST" in
+    private/*) RECORD=0 REG_REPORT="registry: module $ADOPT is not recorded there: it lives in the private tree" ;;
+    *)         RECORD=1 REG_REPORT="registry: module $ADOPT recorded" ;;
+  esac
 
   # The release's copy is staged whole and hashed before anything is written. The module is
   # then fresh (nothing there), present (its directory exists: recorded, nothing copied), or at
@@ -677,6 +727,8 @@ if [ "$MODE" = adopt ]; then
   if [ $DRY -eq 1 ]; then
     for p in "${WRITE[@]}"; do say "would write $TARGET/$p"; done
     say "$summary"
+    [ $RECORD -eq 1 ] && REG_REPORT="registry: module $ADOPT would be recorded"
+    say "$REG_REPORT"
     say "dry-run: nothing written to $TARGET"
     exit 0
   fi
@@ -686,6 +738,11 @@ if [ "$MODE" = adopt ]; then
       || die "writing $p; $done_n file(s) before it were written, the manifest was not rewritten"
     done_n=$((done_n + 1))
   done
+  # the registry before the manifest: a run that stops between the two can be run again
+  if [ $RECORD -eq 1 ]; then
+    registry add-module --root "$TARGET" "$ADOPT" \
+      || die "recording $ADOPT in $REGISTRY: $REG_LINE; $done_n module file(s) were written, the manifest was not rewritten"
+  fi
   cp "$NEWMAN" "$TARGET/$MANIFEST.tmp" && mv "$TARGET/$MANIFEST.tmp" "$TARGET/$MANIFEST" \
     || die "rewriting $MANIFEST; $done_n module file(s) were written"
   for p in "${UNLINK[@]}"; do   # as the move rule: an old name whose file was the release's
@@ -695,6 +752,7 @@ if [ "$MODE" = adopt ]; then
   done
   ledger "adopt $ADOPT: ${#WRITE[@]} file(s)" || die "appending to $LEDGER; $MANIFEST is written"
   say "$summary"
+  say "$REG_REPORT"
   say "manifest: module=$ADOPT, $n_files file(s) hashed"
   exit 0
 fi
@@ -703,7 +761,9 @@ fi
 # install
 # =====================================================================================
 
-# -- the target and the .conf --------------------------------------------------------
+# -- the registry's two answers, the target and the .conf ----------------------------
+{ [ -n "$DESIGNATION" ] && [ -n "$WORKSPACE" ]; } \
+  || refuse "an install needs $DESIGNATION_FLAG <ABC> and $WORKSPACE_FLAG \"<name>\": the three capitals that stand for the workspace, and what it is called"
 if [ -e "$TARGET" ]; then
   [ -d "$TARGET" ] || refuse "target is not empty: $TARGET is a file"
   others=$(cd "$TARGET" && ls -A | grep -v '^\.conf$' | head -n 5 | tr '\n' ' ')
@@ -873,6 +933,14 @@ residue=$(
 )
 [ -z "$residue" ] || die "deployer defect, placeholders left in: $(printf '%s' "$residue" | tr '\n' ' ')(nothing written)"
 
+# -- the registry ------------------------------------------------------------------------
+registry init --root "$STAGE" --conf "$CONF" --designation "$DESIGNATION" --name "$WORKSPACE"
+case $? in
+  0) ;;
+  2) refuse "$REG_LINE" ;;
+  *) die "making $REGISTRY: $REG_LINE (nothing written)" ;;
+esac
+
 # -- the manifest ------------------------------------------------------------------------
 CORE=$(core_list "$STAGE" "$ADAPTER" | hashes "$STAGE")
 NCORE=$(printf '%s\n' "$CORE" | grep -c .)
@@ -887,6 +955,7 @@ report() {
   say "catalogs: ${CATS[*]}"
   if [ $NO_PRIVATE -eq 1 ]; then say "private: skipped"; else say "private: initialised"; fi
   say "workspace: $NAME.code-workspace"
+  say "registry: $DESIGNATION $WORKSPACE"
   say "manifest: $NCORE core files"
   [ -n "$ADAPTER" ] && say "adapter: $ADAPTER"
 }
