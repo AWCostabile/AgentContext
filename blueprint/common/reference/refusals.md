@@ -12,6 +12,7 @@ When the deployer refuses, it exits 2, writes nothing, and the last line of its 
 | `bad catalog …` | a `CATALOGS` entry is not `[a-z0-9-]`, is repeated, or is reserved (`catalog`, `misc`, `scratch-tools`) | rename it in `.conf` |
 | `adapter '<name>' has no payload in this release` | the adapter is a stub; the list printed above it says which are written | leave `--adapter` out, or pick one marked `written` |
 | `no .agentcontext at target: …` | `--update` or `--adopt` on a directory that was not deployed by this tool | deploy fresh, or write the manifest by hand from a known release |
+| `<path> is not in a git repository: …` | `--update` on an instance no git repository holds, so what the update changed could be neither read nor undone; git also answers so for a directory another user owns | make it a repository and commit it, in the instance's root: `git init -b main`, `git add -A`, `git commit`; then run the update again |
 | `unknown module '<name>'` | `--adopt` names no module of this release; the list printed above it says which exist | check the spelling against the list |
 | `module '<name>' has no payload in this release` | the module directory holds nothing to lay down | pick another module, or another release |
 | `module 'change-log' is never adopted into an instance …` | the change-log workflow belongs to a repository | the template's `SETUP.md`, the change-log step: copy `post-merge.yml` by hand |

@@ -1,7 +1,8 @@
 #!/bin/bash
 # deploy-smoke.sh — this repository's gate for the deployer: it deploys throwaway
-# instances from the COMMITTED tree, lints them, updates one, proves the refusals, lints
-# every worked example as of its snapshot date, runs tests/check.sh, the scripts' own
+# instances from the COMMITTED tree, lints them, updates one, proves the refusals, that a
+# fresh instance is a git repository and that an update asks for one, lints every worked
+# example as of its snapshot date, runs tests/check.sh, the scripts' own
 # check over the fixture tree, updates instances of the last release through the move
 # rule onto the common directory, adopts modules into instances and updates over them, and
 # proves the reference branch's ledger and copied guides, proves the registry is made at install,
@@ -90,6 +91,12 @@ check "public/products/ and public/projects/ exist, public/catalog/ does not" \
 check "private/products/ and private/projects/ exist, private/catalog/ does not" \
   '[ -f "$I1/private/products/.index.md" ] && [ -f "$I1/private/projects/.index.md" ] && [ ! -e "$I1/private/catalog" ]'
 check "private/ is a repository of its own" '[ -d "$I1/private/.git" ]'
+unborn() {   # unborn <dir>: the root of a repository on main, with no commit and nothing staged
+  [ -d "$1/.git" ] && [ "$(git -C "$1" symbolic-ref HEAD)" = refs/heads/main ] \
+    && ! git -C "$1" rev-parse -q --verify HEAD >/dev/null && [ -z "$(git -C "$1" ls-files)" ]
+}
+check "the instance is a repository on main with no commit and nothing staged, and so is private/" \
+  'printf "%s\n" "$out" | grep -qx "repository: initialised on main" && unborn "$I1" && unborn "$I1/private"'
 if [ -f "$I1/Example.code-workspace" ]; then
   json_ok "$I1/Example.code-workspace"; jrc=$?
   if [ $jrc -eq 2 ]; then info "no JSON parser: Example.code-workspace not parsed"
@@ -197,6 +204,32 @@ check "a designation that is not three capitals refuses with exit 2, in the comm
 out=$(bash "$INIT" --from "$SRC" --target "$I5" --conf "$CONF" "${WS[@]}" --dry-run 2>&1); rc=$?
 check "an install's --dry-run lists the registry among what it would write, and writes nothing" \
   '[ $rc -eq 0 ] && printf "%s\n" "$out" | grep -qx "would write $I5/$REG" && [ ! -e "$I5" ]'
+check "it says the repositories it would initialise" \
+  '[ "$(printf "%s\n" "$out" | grep -cxE "(repository: would be initialised on main|private: would be initialised)")" -eq 2 ]'
+# A tree kept inside a larger repository is part of it: no repository of its own is made.
+O="$TMP/outer"; mkdir -p "$O" && git -C "$O" init -q
+want="repository: none initialised, the tree is inside the work tree of $(git -C "$O" rev-parse --show-toplevel)"
+out=$(bash "$INIT" --from "$SRC" --target "$O/docs/tree" --conf "$CONF" "${WS[@]}" --dry-run 2>&1)
+check "an install's --dry-run into a directory inside another work tree says it would initialise none" \
+  'printf "%s\n" "$out" | grep -qxF "$want" && [ ! -e "$O/docs" ]'
+out=$(bash "$INIT" --from "$SRC" --target "$O/docs/tree" --conf "$CONF" "${WS[@]}" 2>&1); rc=$?
+check "the install there initialises none and names the work tree, and private/ is still its own repository" \
+  '[ $rc -eq 0 ] && printf "%s\n" "$out" | grep -qxF "$want" && [ ! -e "$O/docs/tree/.git" ] && unborn "$O/docs/tree/private"'
+out=$(bash "$INIT" --update --target "$O/docs/tree" --from "$SRC" 2>&1); rc=$?
+check "an update of the tree inside that repository runs" '[ $rc -eq 0 ]'
+# An instance that is in no repository: the update has nothing to be read or undone in.
+I5N="$TMP/instance5n"
+cp -R "$I2" "$I5N" && rm -rf "$I5N/.git"
+before=$(tree_digest "$I5N") refused=""
+for mode in "" --stage --dry-run; do
+  err=$(bash "$INIT" --update --target "$I5N" --from "$SRC" $mode 2>&1 >/dev/null); rc=$?
+  [ $rc -eq 2 ] && [ "$(printf '%s\n' "$err" | wc -l)" -eq 1 ] && printf '%s\n' "$err" | grep -q "^init.sh: $I5N is not in a git repository: .*git init -b main" \
+    || refused+="--update${mode:+ $mode}(rc=$rc) "
+done
+check "--update, with --stage and --dry-run too, refuses an instance in no git repository, in one line saying what to do${refused:+ (not: $refused)}" \
+  '[ -z "$refused" ] && [ "$(tree_digest "$I5N")" = "$before" ]'
+out=$(bash "$INIT" --adopt codebase --target "$I5N" --from "$SRC" 2>&1); rc=$?
+check "--adopt asks for no repository" '[ $rc -eq 0 ]'
 err=$(bash "$INIT" --update --target "$I5" --from "$SRC" 2>&1 >/dev/null); rc=$?
 check "--update on a directory with no .agentcontext refuses with exit 2" \
   '[ $rc -eq 2 ] && printf "%s\n" "$err" | grep -q "no .agentcontext at target"'
@@ -437,6 +470,7 @@ else
   grep -q "^ref=$OLDREL$" "$I7/.agentcontext" || sed -i "s/^ref=.*/ref=$OLDREL/" "$I7/.agentcontext"
   check "the $OLDREL instance's manifest names ref=$OLDREL" 'grep -q "^ref=$OLDREL$" "$I7/.agentcontext"'
   printf '%s\n' "A local note." >> "$I7/rules/branch-grammar.md"
+  git -C "$I7" init -q   # an instance that release laid is in no repository until its user makes it one
   before=$(tree_digest "$I7")
   out=$(bash "$INIT" --update --target "$I7" --from "$SRC" --dry-run 2>&1); rc=$?
   check "the move rule's --dry-run exits 0 and writes nothing" '[ $rc -eq 0 ] && [ "$(tree_digest "$I7")" = "$before" ]'
@@ -459,7 +493,7 @@ else
     esac
   done
   check "no core file is left at an old path but the edited one${left:+ (left: $left)}" '[ -z "$left" ]'
-  empty=$(find "$I7" -type d -empty ! -path "$I7/private/.git/*" | sed "s|^$I7/||" | tr '\n' ' ')
+  empty=$(find "$I7" -type d -empty ! -path '*/.git/*' | sed "s|^$I7/||" | tr '\n' ' ')
   check "no empty directory is left${empty:+ (empty: $empty)}" '[ -z "$empty" ]'
   check "the manifest moved to common/.agentcontext" '[ -f "$I7/common/.agentcontext" ] && [ ! -e "$I7/.agentcontext" ]'
   (cd "$I7" && sed '1,/^$/d' common/.agentcontext | sha256sum -c --quiet >/dev/null 2>&1); hrc=$?
@@ -493,19 +527,20 @@ else
   I8="$TMP/instance8"
   bash "$OLD/init.sh" --from "$ARC" --target "$I8" --conf "$TMP/old.conf" --no-private >/dev/null 2>&1
   printf '%s\n' "A local note." >> "$I8/AGENTS.md"
+  git -C "$I8" init -q
   out=$(bash "$INIT" --update --target "$I8" --from "$SRC" 2>&1); rc=$?
   check "a kept AGENTS.md is reported, and the update asks for cure.sh" \
     '[ $rc -eq 0 ] && printf "%s\n" "$out" | grep -qx "kept AGENTS.md (changed locally)" && printf "%s\n" "$out" | grep -qx "run bash common/scripts/cure.sh: 1 kept file(s) may name moved paths"'
 fi
 
 # (c) the fresh root holds what CD1 lists for its deploy, and nothing else
-want1=".conf .gitattributes .gitignore .vscode AGENTS.md Example.code-workspace README.md common private public "
+want1=".conf .git .gitattributes .gitignore .vscode AGENTS.md Example.code-workspace README.md common private public "
 check "the fresh root without an adapter is exactly: $want1" '[ "$root1" = "$want1" ]'
 want1b=$(printf '%s\n' $want1 .agents graphs | LC_ALL=C sort | tr '\n' ' ')
 now1=$(ls -A "$I1" | LC_ALL=C sort | tr '\n' ' ')
 check "with graphify and retention adopted, the root gains graphs/ and .agents/ alone$([ "$now1" = "$want1b" ] || printf " (now: %s)" "$now1")" '[ "$now1" = "$want1b" ]'
 if [ "$ADP" = claude-code ]; then
-  want6=".claude .conf .gitattributes .gitignore .vscode AGENTS.md CLAUDE.md README.md common instance6.code-workspace private public "
+  want6=".claude .conf .git .gitattributes .gitignore .vscode AGENTS.md CLAUDE.md README.md common instance6.code-workspace private public "
   check "the fresh root with the $ADP adapter is exactly: $want6" '[ "$root6" = "$want6" ]'
 else
   info "the first adapter is ${ADP:-none}, not claude-code: its fresh root not judged"

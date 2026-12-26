@@ -13,10 +13,12 @@
 # python, python3 or py: a machine without one is refused before anything is fetched or written.
 #
 # Install (the first form) copies the skeleton to <dir>, resolves its placeholders from a
-# .conf, initialises the private tree as a repository of its own, writes the workspace
-# file, has the tree's own command make the registry common/registry.xml, and records the
-# manifest common/.agentcontext. The registry is the instance's from then on: it is in no
-# manifest, and no update writes, replaces, stages or reports it.
+# .conf, makes the instance a git repository on main and the private tree another of its own,
+# with nothing staged and no commit in either (an instance inside a git work tree is part of
+# that repository, and only its private tree is initialised), writes the workspace file, has
+# the tree's own command make the registry common/registry.xml, and records the manifest
+# common/.agentcontext. The registry is the instance's from then on: it is in no manifest,
+# and no update writes, replaces, stages or reports it.
 #   --target <dir>    the instance: must not exist, or be empty, or hold only a .conf
 #   --designation <ABC>
 #                     the three capitals that stand for the workspace, in the registry. Required
@@ -40,8 +42,9 @@
 #
 # Update (the second form) brings the core files of an instance up to another release:
 # common/ (scripts/, rules/, templates/, reference/, staging/.gitignore, HYGIENE.md, .conf.example), .vscode/, AGENTS.md,
-# README.md and the adapter's payload. A core file edited locally is kept and reported, never
-# overwritten; public/, private/, .conf, .gitignore, .gitattributes, the workspace file and the
+# README.md and the adapter's payload. The instance has to be in a git repository, where what the
+# update changed is read and can be undone: one that is not is refused. A core file edited
+# locally is kept and reported, never overwritten; public/, private/, .conf, .gitignore, .gitattributes, the workspace file and the
 # registry are never touched; an instance with no registry is updated, and the report ends saying
 # there is none and that MIGRATE.md makes it. The paths a release moved are listed in its MOVES file, one "<old> <new>"
 # pair per line (a trailing / for a directory prefix): an untouched file at an old name is
@@ -132,6 +135,16 @@ usage()  { awk 'NR == 1 { next } /^#/ { sub(/^# ?/, ""); print; next } { exit }'
 refuse() { printf 'init.sh: %s\n' "$*" >&2; exit 2; }
 die()    { printf 'init.sh: failed: %s\n' "$*" >&2; exit 1; }
 say()    { printf '%s\n' "$*"; }
+# work_tree <dir>: the root of the git work tree <dir> is in, or would be in once made; else nothing
+work_tree() {
+  local d=$1 up
+  while [ ! -d "$d" ]; do
+    up=$(dirname "$d")
+    [ "$up" != "$d" ] || return 0
+    d=$up
+  done
+  git -C "$d" rev-parse --show-toplevel 2>/dev/null
+}
 # ledger <text>: append "- <today> — <text>" to the instance's ledger, created with its H1
 ledger() {
   local f="$TARGET/$LEDGER"
@@ -182,6 +195,8 @@ else
   fi
   [ -d "$TARGET" ] && { [ -f "$TARGET/$MANIFEST" ] || [ -f "$TARGET/$OLD_MANIFEST" ]; } \
     || refuse "no .agentcontext at target: $TARGET was not deployed by init.sh"
+  [ "$MODE" = adopt ] || [ -n "$(work_tree "$TARGET")" ] \
+    || refuse "$TARGET is not in a git repository: make it one and commit it (git init -b main, git add -A, git commit), then run the update again"
 fi
 
 # -- the machine ------------------------------------------------------------------
@@ -950,9 +965,12 @@ NCORE=$(printf '%s\n' "$CORE" | grep -c .)
 } > "$STAGE/$MANIFEST"
 
 # -- report, or write ----------------------------------------------------------------------
+OUTER=$(work_tree "$TARGET")   # a tree kept inside a larger repository is that repository's
 report() {
   say "copied $COPIED files"
   say "catalogs: ${CATS[*]}"
+  if [ -n "$OUTER" ]; then say "repository: none initialised, the tree is inside the work tree of $OUTER"
+  else say "repository: initialised on main"; fi
   if [ $NO_PRIVATE -eq 1 ]; then say "private: skipped"; else say "private: initialised"; fi
   say "workspace: $NAME.code-workspace"
   say "registry: $DESIGNATION $WORKSPACE"
@@ -963,14 +981,15 @@ if [ $DRY -eq 1 ]; then
   (cd "$STAGE" && find . -type f | sed 's|^\./||' | LC_ALL=C sort) | while IFS= read -r f; do
     say "would write $TARGET/$f"
   done
-  report | sed 's/^private: initialised$/private: would be initialised/'
+  report | sed -E 's/^(repository|private): initialised/\1: would be initialised/'
   say "dry-run: nothing written to $TARGET"
 else
-  if [ $NO_PRIVATE -eq 0 ]; then
-    git -C "$STAGE/private" init -q -b main 2>/dev/null \
-      || { git -C "$STAGE/private" init -q && git -C "$STAGE/private" symbolic-ref HEAD refs/heads/main; } \
-      || die "git init in private/ (nothing written)"
-  fi
+  init_main() {   # init_main <dir>: a repository on main; a git older than 2.28 has no init -b
+    git -C "$1" init -q -b main 2>/dev/null \
+      || { git -C "$1" init -q && git -C "$1" symbolic-ref HEAD refs/heads/main; }
+  }
+  [ $NO_PRIVATE -eq 1 ] || init_main "$STAGE/private" || die "git init in private/ (nothing written)"
+  [ -n "$OUTER" ] || init_main "$STAGE" || die "git init in the instance (nothing written)"
   mkdir -p "$TARGET" || die "cannot create $TARGET (nothing written)"
   cp -R "$STAGE/." "$TARGET/" \
     || die "copying into $TARGET; a partial instance may be there: remove it and run again"

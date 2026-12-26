@@ -70,7 +70,7 @@ prints `8`; `grep '^CATALOGS=' my.conf` shows the user's catalogs in quotes; and
 bash AgentContext-0.6.0/init.sh --target <path> --conf ./my.conf --designation <ABC> --workspace "<name>" --sibling <name>
 ```
 
-**Check**: the output is one line per stage, `copied N files`, `catalogs: <the catalogs>`, `private: initialised` (or `skipped`), `workspace: <RepositoryName>.code-workspace`, `registry: <ABC> <name>` and `manifest: N core files`, then, with an adapter, `adapter: <name>` and last `done: <path>`. Without an adapter, `done: <path>` is followed by `adapters (none laid down; pass --adapter <name> for a written one):` and one line per adapter the release ships, each marked `written` or `stub`. Then:
+**Check**: the output is one line per stage, `copied N files`, `catalogs: <the catalogs>`, `repository: initialised on main`, `private: initialised` (or `skipped`), `workspace: <RepositoryName>.code-workspace`, `registry: <ABC> <name>` and `manifest: N core files`, then, with an adapter, `adapter: <name>` and last `done: <path>`. Without an adapter, `done: <path>` is followed by `adapters (none laid down; pass --adapter <name> for a written one):` and one line per adapter the release ships, each marked `written` or `stub`. The `repository:` line says the tree is a git repository, with no commit yet: step 5 makes the first. When `<path>` is inside a repository the user already has, the line is `repository: none initialised, the tree is inside the work tree of <directory>` and the tree is part of that repository; tell the user, since it is right only when they mean to keep the tree there. Then:
 
 ```
 grep -rlE '\{\{[A-Za-z]' --exclude-dir=.git <path> | grep -v '/templates/'
@@ -96,15 +96,27 @@ cd <path> && bash common/scripts/cure.sh && bash common/scripts/smell.sh --quiet
 
 **Check**: `cure.sh` ends with `== VERDICT: 0 fail(s), 0 warning(s) ==`; `smell.sh` prints `== SUMMARY: 0 smell(s)` as its first line; `find.sh -l` lists the tree's tags with their counts. Anything else is a deployer defect: tell the user and keep the output.
 
-## 5. Make it a repository
+## 5. Make the first commit
 
-**Run**
+The deployer made the tree a repository in step 3, and an update refuses a tree that is not in one.
+
+**Check** (before the commit)
 
 ```
-cd <path> && git init -b main && git add -A && git commit -m "chore: a knowledge tree from the template"
+cd <path> && git symbolic-ref --short HEAD; git rev-parse -q --verify HEAD || echo "no commit yet"
 ```
 
-**Check**: `git status --short` prints nothing. `cat .gitignore` names `/private/` and `/.conf`: the private tree is a repository of its own that this one ignores, and `.conf` is this machine's. With a private tree, `git -C private status` reports a repository on `main` with everything untracked; it takes its first commit when the user files something there.
+prints `main` and `no commit yet`. For a tree inside a repository the user already has, it prints that repository's branch and last commit instead: there, `git add -A .` takes the place of `git add -A` below, so nothing outside the tree is committed with it.
+
+**Run** (the message is written as given, with nothing added to it, here and wherever this sheet commits)
+
+```
+cd <path> && git add -A && git update-index --chmod=+x common/scripts/ac³ && git commit -m "chore: a knowledge tree from the template"
+```
+
+The middle command records that `common/scripts/ac³` is executable, which git on Windows does not record by itself: a clone on macOS or Linux runs the command by its name.
+
+**Check**: `git status --short` prints nothing, and the line `git ls-files -s common/scripts/ac³` prints begins `100755`. `cat .gitignore` names `/private/` and `/.conf`: the private tree is a repository of its own that this one ignores, and `.conf` is this machine's. With a private tree, `git -C private status` reports a repository on `main` with everything untracked; it takes its first commit when the user files something there.
 
 ## 6. Open it
 
@@ -311,11 +323,11 @@ bash common/modules/linkcheck/linkcheck.sh
 
 ## How to update
 
-A release of the template changes the core files an instance received: everything under `common/` (`scripts/`, `rules/`, `templates/`, `reference/`, `staging/.gitignore`, `HYGIENE.md`, `.conf.example`), `.vscode/`, `AGENTS.md`, `README.md`, an adapter's payload, and every module adopted with `--adopt` (the steps above), file by file as the core. It never changes what the user has filed: `public/`, `private/`, `.conf`, the workspace file, the registry `common/registry.xml`. The manifest `common/.agentcontext` records the release installed and a hash of every core file, so the update can tell a file the user edited from one they left alone. (An instance deployed before the common directory keeps its manifest at the root; the update reads it there and rewrites it under `common/`.)
+A release of the template changes the core files an instance received: everything under `common/` (`scripts/`, `rules/`, `templates/`, `reference/`, `staging/.gitignore`, `HYGIENE.md`, `.conf.example`), `.vscode/`, `AGENTS.md`, `README.md`, an adapter's payload, and every module adopted with `--adopt` (the steps above), file by file as the core. It never changes what the user has filed: `public/`, `private/`, `.conf`, the workspace file, the registry `common/registry.xml`. The tree must be in a git repository, where what the update changed is read and can be undone, and the deployer refuses one that is not: run `git init -b main` in `<path>`, commit everything as in step 5, then update. The manifest `common/.agentcontext` records the release installed and a hash of every core file, so the update can tell a file the user edited from one they left alone. (An instance deployed before the common directory keeps its manifest at the root; the update reads it there and rewrites it under `common/`.)
 
 Always run the update with the **new** release's `init.sh`: an older one cannot read a newer layout. When the update keeps a file, it names the migration guides that apply (`migrations/<version>.md` in the template repository, one per release, read in order from the instance's own) and copies each into the instance as `common/reference/migrations/<version>.md`; they say what to finish by hand.
 
-A release that moves things (its `MOVES` file lists a pair the instance has not crossed) is brought across with the migration sheet instead of the steps below: fetch https://raw.githubusercontent.com/AWCostabile/AgentContext/<tag>/MIGRATE.md and follow it as a run-sheet, as this one is followed. It stages the release with `init.sh --update --stage`, which prints the report below and writes the release's tree to `common/staging/<tag>/` and nothing else, then makes the update and respells the moved paths on a branch named for the release, for the user to walk and merge.
+A release that moves things (its `MOVES` file lists a pair the instance has not crossed) is brought across with the migration sheet instead of the steps below: fetch https://raw.githubusercontent.com/AWCostabile/AgentContext/<tag>/MIGRATE.md and follow it as a run-sheet, as this one is followed. It stages the release with `init.sh --update --stage`, which prints the report below and writes the release's tree to `common/staging/<tag>/` and nothing else, then makes the update, respells the moved paths and makes the registry of a tree that has none. All of it happens in a second checkout beside the tree, on a branch named for the release; the user's own checkout changes only when they merge that branch.
 
 **Run** (with the new tag; the deployer fetches that release itself)
 
@@ -339,8 +351,10 @@ On an instance with no registry the last line is `registry: none here; the templ
 After the summary, `run bash common/scripts/cure.sh: N kept file(s) may name moved paths` means an edited root document (an `AGENTS.md`, say) still names old paths, and `guide: migrations/<version>.md` names each guide to read, copied into `common/reference/migrations/`. An update that wrote something, or came from another release, has appended one line to `common/reference/updates.md`, `- YYYY-MM-DD — update <from> → <to>:` and the counts; `tail -n 1 common/reference/updates.md` shows it. Then run step 4 again (`cure.sh` at 0 fails) and commit:
 
 ```
-cd <path> && git add -A && git commit -m "chore: core files updated to <tag>"
+cd <path> && git add -A && git update-index --chmod=+x common/scripts/ac³ && git commit -m "chore: core files updated to <tag>"
 ```
+
+The middle command is step 5's, for the same reason.
 
 `--dry-run` before `--target` prints the report and writes nothing, the ledger included, which is the way to preview.
 
