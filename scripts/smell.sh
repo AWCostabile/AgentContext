@@ -147,7 +147,7 @@ freshness() {   # freshness <tier> <window-days> <need-source 0|1> <need-reviewe
         rev[FILENAME] = substr($0, RSTART, RLENGTH)
     }
     END {
-      if (today != "") { split(today, t, "-"); now = mktime(t[1] " " t[2] " " t[3] " 0 0 0") } else now = systime()
+      if (today != "") { split(today, t, "-"); now = mktime(t[1] " " t[2] " " t[3] " 12 0 0") } else now = mktime(strftime("%Y %m %d 12 0 0", systime()))
       for (i = 1; i < ARGC; i++) {
         f = ARGV[i]
         miss = ""
@@ -156,7 +156,7 @@ freshness() {   # freshness <tier> <window-days> <need-source 0|1> <need-reviewe
         if (miss != "") { print "S02\t" f ": " tier " leaf without provenance — missing " miss; continue }
         if (!(f in rev)) continue
         split(rev[f], d, "-")
-        age = int((now - mktime(d[1] " " d[2] " " d[3] " 0 0 0")) / 86400)
+        age = int((now - mktime(d[1] " " d[2] " " d[3] " 12 0 0")) / 86400 + 0.5)
         if (age > window)
           print "S01\t" f ": " tier " leaf last reviewed " rev[f] " (" age " days ago; the window is " window ") — re-verify it and bump _reviewed:_, or archive it"
       }
@@ -525,14 +525,16 @@ fi
 # `- YYYY-MM-DD — <text>` per item under ## Mine and ## Candidates, appended between triages and
 # removed when the item is promoted (filed) or dropped; one older than 14 days has been neither.
 # Private tree only.
+# An age is the whole days between two dates, each taken at local noon and the difference
+# rounded: taken at midnight and cut short, it lost a day wherever the clocks changed between them.
 INBOX=private/journal/inbox.md
 if has_mirror && [ -f "$INBOX" ]; then
   emit < <(awk -v today="$TODAY" -v file="$INBOX" '
-    BEGIN { if (today != "") { split(today, t, "-"); now = mktime(t[1] " " t[2] " " t[3] " 0 0 0") } else now = systime() }
+    BEGIN { if (today != "") { split(today, t, "-"); now = mktime(t[1] " " t[2] " " t[3] " 12 0 0") } else now = mktime(strftime("%Y %m %d 12 0 0", systime())) }
     { sub(/\r$/, "") }
     /^- [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] / {
       split(substr($0, 3, 10), d, "-")
-      age = int((now - mktime(d[1] " " d[2] " " d[3] " 0 0 0")) / 86400)
+      age = int((now - mktime(d[1] " " d[2] " " d[3] " 12 0 0")) / 86400 + 0.5)
       if (age > 14) print "S21\t" file ":" FNR ": inbox item of " substr($0, 3, 10) " (" age " days old; the window is 14) — promote it to a leaf, a ruling or a feature-log line, or drop it"
     }' "$INBOX")
 fi

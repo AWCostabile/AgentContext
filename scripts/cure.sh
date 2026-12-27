@@ -35,6 +35,12 @@
 #        the citation resolves only on a machine holding the private tree
 #   C14  every CATALOGS entry in .conf has its public/<catalog>/ branch (not checked in
 #        template mode; one INFO line when .conf has no CATALOGS key)
+#   C15  common/registry.xml is what its schema says: no element or attribute it does not
+#        name, none missing, every value of its shape
+#   C16  no project's id is the workspace's designation
+#   C17  no two projects or modules share an id, and no branch is recorded twice
+#        C15 to C17 are the command's own checks (ac³ registry check), which this script runs
+#        and prints: in an instance that has a registry, never in template mode
 #
 # Usage: bash common/scripts/cure.sh [--root <dir>] [--fast]
 #   --root <dir>  the tree root to lint (the directory holding public/ and .conf);
@@ -57,13 +63,14 @@ while [ $# -gt 0 ]; do
     --root) [ $# -ge 2 ] || { echo "--root needs a directory" >&2; exit 2; }
             ROOT="$(cd "$2" 2>/dev/null && pwd)" || { echo "no such directory: $2" >&2; exit 2; }
             shift 2 ;;
-    -h|--help) sed -n '2,43p' "$0" | sed 's/^#//; s/^ //'; exit 0 ;;
+    -h|--help) sed -n '2,/^set -u/p' "$0" | sed '$d' | sed 's/^#//; s/^ //'; exit 0 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done
 cd "$ROOT" || exit 2
 [ -d public ] || { echo "no public/ directory under $ROOT — pass --root <tree root>" >&2; exit 2; }
 . "$SCRIPT_DIR/lib-scopes.sh"
+. "$SCRIPT_DIR/lib-python.sh"
 
 FAIL=0 WARN=0
 ok()   { printf '[ OK ] %s\n' "$1"; }
@@ -277,6 +284,19 @@ if [ $TMPL -eq 0 ]; then
       fi
     done
     [ "$absent" -eq 0 ] && ok "every CATALOGS entry has its public/ branch ($ncat named)"
+  fi
+fi
+
+# -- C15, C16 & C17: the registry, checked by the command that writes it --------
+if [ $TMPL -eq 0 ] && [ -f common/registry.xml ]; then
+  PYTHONDONTWRITEBYTECODE=1 run_python "$SCRIPT_DIR/ac3-py" registry check --root "$ROOT"
+  if [ "$PY_RC" -eq 0 ]; then ok "common/registry.xml is sound"
+  elif [ "$PY_RC" -eq 1 ] && [ -n "$PY_OUT" ]; then
+    while IFS= read -r line; do fail "$line"; done <<< "$PY_OUT"
+  elif [ "$PY_RC" -eq 127 ]; then
+    fail "common/registry.xml was not checked: no working Python 3.9 or later (tried: $PY_NAMES)"
+  else
+    fail "common/registry.xml was not checked: $PY_TAIL"
   fi
 fi
 

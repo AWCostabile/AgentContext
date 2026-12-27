@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<workspace designation="QLF" name="Quillfeather" schema="1">
+  <assignment id="sam.example" at="2026-11-03T09:00:00Z">Sam Example</assignment>
+  <modules/>
+  <projects>
+    <project id="TIL" name="Tillwright">
+      <assignment id="sam.example" at="2026-11-03T09:10:00Z">Sam Example</assignment>
+      <branch>products/Tillwright/</branch>
+      <note>sold at trade fairs</note>
+    </project>
+  </projects>
+</workspace>

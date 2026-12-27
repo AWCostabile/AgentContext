@@ -1,0 +1,112 @@
+# Tests: the repository's own gates, on Windows, macOS and Linux.
+#
+# Runs for every pull request into main and into the develop branch a release is built on. It
+# installs nothing and needs no secret: each job uses what its runner already has.
+#
+# - Linux and Windows (Git Bash) run every gate: the linter and the smells over the skeleton,
+#   the scripts against the fixture tree, the migration drill, the deploy smoke, each module's
+#   own check and the portable check.
+# - macOS runs the portable check alone. A stock macOS has bash 3.2 and no GNU tools, and the
+#   other gates need bash 4 and GNU tools; tests/portable.sh is written for bash 3.2 and holds
+#   what has to be proven on all three platforms.
+#
+# post-merge.yml, beside this file, is the workflow that rewrites a merge into main; this one
+# only reads.
+
+name: Tests (Windows, macOS, Linux)
+
+on:
+  pull_request:
+    branches:
+      - main
+      - develop/PythonAndRegistry
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  TMPDIR: /tmp
+
+jobs:
+  gates:
+    name: every gate (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout the repository, with its tags
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # The gates build throwaway repositories and commit to them; a runner has no identity.
+      - name: A fictional identity for the throwaway commits
+        run: |
+          git config --global user.name "Sam Example"
+          git config --global user.email "sam@example.invalid"
+          git config --global init.defaultBranch main
+
+      - name: What this runner has
+        run: |
+          bash --version | head -n 1
+          git --version
+          for p in python python3 py; do command -v "$p" >/dev/null 2>&1 && "$p" --version; done || true
+
+      - name: The linter and the smells over the skeleton
+        run: |
+          bash scripts/cure.sh --root blueprint
+          bash scripts/smell.sh --root blueprint
+
+      # Every gate runs whatever the one before it said, so one red run shows all that is red.
+      - name: The portable check
+        if: ${{ !cancelled() }}
+        run: bash tests/portable.sh < /dev/null
+
+      - name: The scripts against the fixture tree
+        if: ${{ !cancelled() }}
+        run: bash tests/check.sh < /dev/null
+
+      - name: The migration drill
+        if: ${{ !cancelled() }}
+        run: bash tests/tools/migrate-drill.sh < /dev/null
+
+      - name: Each module's own check
+        if: ${{ !cancelled() }}
+        run: |
+          rc=0
+          for c in modules/*/check.sh; do
+            echo "== $c"
+            bash "$c" < /dev/null || rc=1
+          done
+          exit $rc
+
+      - name: The deploy smoke
+        if: ${{ !cancelled() }}
+        run: bash tests/tools/deploy-smoke.sh < /dev/null
+
+  stock-macos:
+    name: the portable check (macos-latest)
+    runs-on: macos-latest
+    steps:
+      - name: Checkout the repository
+        uses: actions/checkout@v4
+
+      - name: What this runner has
+        run: |
+          /bin/bash --version | head -n 1
+          for p in python python3 py; do command -v "$p" >/dev/null 2>&1 && "$p" --version; done || true
+
+      # The stock bash, by its path: the point of this job is the machine as it ships.
+      - name: The portable check, under the stock bash
+        run: /bin/bash tests/portable.sh < /dev/null
+
+      # The system's own Python is the floor the tree promises to run on; with the system
+      # directories alone on PATH it is the interpreter the probe finds.
+      - name: The portable check again, with the system's own Python
+        run: PATH="/usr/bin:/bin:/usr/sbin:/sbin" /bin/bash tests/portable.sh < /dev/null

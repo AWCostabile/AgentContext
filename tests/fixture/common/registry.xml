@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<workspace designation="QLF" name="Quillfeather" schema="1">
+  <assignment at="2026-11-03T09:00:00Z">Fixture Person</assignment>
+  <modules/>
+  <projects>
+    <project id="LAN" name="Lantern">
+      <assignment at="2026-11-03T09:00:00Z">Fixture Person</assignment>
+      <branch>products/Lantern/</branch>
+    </project>
+  </projects>
+</workspace>

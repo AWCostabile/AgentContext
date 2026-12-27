@@ -1,0 +1,15 @@
+#!/bin/bash
+# ac³ — the tree's own command: ac³ <command> [args], ac³ --help for the commands.
+#
+# This file only starts it. The command is the Python in ac3-py/ beside it, run with the
+# interpreter lib-python.sh finds; every argument is passed through and the exit code is the
+# command's own. The tree it works on is found from the current directory, never from where
+# this file sits.
+#
+# Exit: the command's own code; 2 on a machine with no working Python.
+#
+# Plain bash 3.2: it runs wherever a bash does.
+HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd) || exit 2
+. "$HERE/lib-python.sh" || exit 2
+find_python || { printf 'ac³: no working Python 3.9 or later (tried: %s)\n' "$PY_NAMES" >&2; exit 2; }
+PYTHONDONTWRITEBYTECODE=1 PYTHONUTF8=1 exec "$PY_EXE" "$HERE/ac3-py" "$@"

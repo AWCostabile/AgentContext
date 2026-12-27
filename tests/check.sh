@@ -7,6 +7,10 @@
 # spelling, and so on, one file per id. This script runs cure.sh, smell.sh, find.sh and
 # review.sh over it and asserts:
 #   - every C and S id fires on exactly the file planted for it and nowhere else;
+#   - the registry's three ids (C15 to C17), whose broken files are whole registries and so live
+#     outside the fixture, in tests/registry/broken/, each fire on their own file and no other,
+#     alone and through cure.sh; the fixture's sound registry is quiet, and is byte for byte what
+#     the command writes;
 #   - the verdict, the smell summary and its per-id cells match;
 #   - find.sh's tag, -k, -x, -b, -f and --refs modes answer with the expected lines, the
 #     reference branch common/reference/ labelled common, and --respell rewrites a copy of the
@@ -14,7 +18,7 @@
 #   - review.sh's agenda and --brief line carry the expected counts, and its exit code is
 #     cure.sh's fail count.
 # The calendar smells are judged as of 2026-11-03 (smell.sh --today), so the run is the same
-# on any day. Deterministic, bash only, seconds to run; the deploy smoke runs it as a section,
+# on any day. Deterministic, bash and the tree's own Python, seconds to run; the deploy smoke runs it as a section,
 # so a change to a check cannot land without the fixture that proves it. Never copied into an
 # instance: the deployer's core lists do not name tests/.
 #
@@ -63,6 +67,7 @@ actual=$(printf '%s\n' "$cure" | awk '
   /^\[FAIL\] .private. tag found under public\/: / { print "C08\t" $7; next }
   /^\[FAIL\] one-way link broken: /    { print "C09\t" $5; next }
   /^\[FAIL\] catalog /                 { print "C14\t" $3; next }
+  /^\[FAIL\] C1[567] /                 { print $2 "\t" $3; next }
   /^\[FAIL\]|^\[WARN\]/                { print "??\t" $0 }' | sort)
 expected=$({
   e C01 public/misc/branches/nolist/.index.md
@@ -82,6 +87,43 @@ check "cure.sh: VERDICT 7 fail(s), 3 warning(s), exit 7" \
 fast=$(bash "$REPO/scripts/cure.sh" --root "$FX" --fast 2>&1)
 check "cure.sh --fast: the same 7 fails and no advisory warning" \
   'printf "%s\n" "$fast" | grep -q "^== VERDICT: 7 fail(s), 0 warning(s) ==$"'
+
+# -- 1b. the registry: C15, C16 and C17 -------------------------------------------------------------
+AC3="$REPO/scripts/ac³" BROKEN="$REPO/tests/registry/broken"
+check "cure.sh: the fixture's registry is checked and sound" 'printf "%s\n" "$cure" | grep -qxF "[ OK ] common/registry.xml is sound"'
+RT=$(mktemp -d "${TMPDIR:-/tmp}/check-registry.XXXXXX") && mkdir -p "$RT/built/common" "$RT/built/public" "$RT/tree/common" "$RT/tree/public"
+# the fixture's registry, made again by the command that made it
+cp "$FX/.conf" "$RT/built/.conf"
+(cd "$RT/built" && export AC3_NOW=2026-11-03T09:00:00Z \
+  && "$AC3" registry init --designation QLF --name Quillfeather \
+  && "$AC3" registry add-project --id LAN --name Lantern --branch products/Lantern/) > /dev/null
+check "ac³ registry: the fixture's registry is byte for byte what the command writes" \
+  'cmp -s "$FX/common/registry.xml" "$RT/built/common/registry.xml"'
+# each broken registry on its own, then as the registry of a tree with nothing else wrong
+printf '# Public\n' > "$RT/tree/public/.index.md"
+fired="" linted="" want=""
+for f in "$BROKEN"/*.xml; do
+  id=${f##*/}; id=${id%%.*}; want+="$id 1 "
+  out=$("$AC3" registry check --file "$f" 2>&1); rc=$?
+  fired+="$(printf '%s\n' "$out" | cut -d' ' -f1 | tr '\n' ' ')$rc "
+  cp "$f" "$RT/tree/common/registry.xml"; printf 'CATALOGS=""\n' > "$RT/tree/.conf"
+  out=$(bash "$REPO/scripts/cure.sh" --root "$RT/tree" --fast 2>&1); rc=$?
+  linted+="$(printf '%s\n' "$out" | sed -n 's/^\[FAIL\] \(C[0-9]*\) common\/registry\.xml[: ].*/\1/p' | tr '\n' ' ')$rc "
+done
+same "ac³ registry check --file: each broken registry fires its own id once and no other, exit 1" "C15 1 C15 1 C16 1 C17 1 " "$fired"
+same "cure.sh --fast: each is one [FAIL] line with its id, counted in the verdict" "$want" "$linted"
+rm "$RT/tree/.conf"
+out=$(bash "$REPO/scripts/cure.sh" --root "$RT/tree" --fast 2>&1); rc=$?
+check "cure.sh: in template mode a registry is not checked" '[ $rc -eq 0 ] && ! printf "%s\n" "$out" | grep -q registry'
+printf 'CATALOGS=""\n' > "$RT/tree/.conf"
+mkdir "$RT/nopy" && for p in python python3 py; do printf '#!/bin/sh\nexit 1\n' > "$RT/nopy/$p"; chmod +x "$RT/nopy/$p"; done
+out=$(PATH="$RT/nopy:$PATH" bash "$REPO/scripts/cure.sh" --root "$RT/tree" --fast 2>&1); rc=$?
+check "cure.sh: with no working Python, one [FAIL] line says the registry was not checked" \
+  '[ $rc -eq 1 ] && [ "$(printf "%s\n" "$out" | grep "^\[FAIL\]")" = "[FAIL] common/registry.xml was not checked: no working Python 3.9 or later (tried: python python3 py)" ]'
+rm "$RT/tree/common/registry.xml"
+out=$(bash "$REPO/scripts/cure.sh" --root "$RT/tree" --fast 2>&1); rc=$?
+check "cure.sh: an instance with no registry is not reported" '[ $rc -eq 0 ] && ! printf "%s\n" "$out" | grep -q registry'
+rm -rf "$RT"
 
 # -- 2. smell.sh: the smells, as of the fixture's day ------------------------------------------------
 smell=$(bash "$REPO/scripts/smell.sh" --root "$FX" --today "$TODAY" 2>&1); src=$?
@@ -220,16 +262,22 @@ rm -rf "$RX"
 # -- 4. review.sh: the agenda ------------------------------------------------------------------------------
 brief=$(bash "$REPO/scripts/review.sh" --root "$FX" --brief --today "$TODAY" 2>&1); rc=$?
 same "review.sh --brief: one line of counts" \
-  "review: cure 7 fail(s) · smells $n · inbox 2 (oldest 671d) · questions 2 (oldest 154d) · stale 2 · uncited 1 · overdue 1 · landed-since-retro 3 · unpushed 0 repo(s) · newest entry 2026-01-20" \
+  "review: cure 7 fail(s) · smells $n · inbox 2 (oldest 671d) · questions 2 (oldest 155d) · stale 2 · uncited 1 · overdue 1 · landed-since-retro 3 · unpushed 0 repo(s) · newest entry 2026-01-20" \
   "$brief"
 check "review.sh: the exit code is cure.sh's fail count" '[ $rc -eq 7 ]'
+# An age is the same in every time zone: UTC, and two made-up zones whose clocks change between
+# the fixture's dates, one in each hemisphere. Taken at midnight and cut short, an age lost a day there.
+for tz in UTC0 'XST-10XDT,M10.1.0,M4.1.0/3' 'XST5XDT,M3.2.0,M11.1.0'; do
+  same "review.sh --brief: the same line of counts under TZ=$tz" "$brief" \
+    "$(TZ=$tz bash "$REPO/scripts/review.sh" --root "$FX" --brief --today "$TODAY" 2>&1)"
+done
 full=$(bash "$REPO/scripts/review.sh" --root "$FX" --today "$TODAY" 2>&1)
 check "review.sh: the agenda names the inbox, the retro pressure and the newest entry, under thirty lines" \
   'printf "%s\n" "$full" | grep -q "^Inbox: 2 item(s) (2 mine, 0 candidates); oldest 2025-01-01, 671 day(s) old$" && printf "%s\n" "$full" | grep -q "^Retro: 3 landed; no retro filed yet$" && printf "%s\n" "$full" | grep -q "^Journal: newest entry 2026-01-20 (private/journal/entries/2026-01/2026-01-20.wick-lit.md)$" && [ "$(printf "%s\n" "$full" | wc -l | tr -d " ")" -le 30 ]'
 check "review.sh: the stale, uncited and overdue lines carry their ages" \
   'printf "%s\n" "$full" | grep -q "^  S01  public/products/Lantern/design/design.stale.md (1037 days ago; the window is 90)$" && printf "%s\n" "$full" | grep -q "^  S20  public/products/Lantern/design/design.uncited.md$" && printf "%s\n" "$full" | grep -q "^  S21  private/journal/inbox.md (671 days old; the window is 14)$"'
 check "review.sh: the questions line counts the open lines only, oldest first, and names one past a quarter" \
-  'printf "%s\n" "$full" | grep -qx "Questions: 2 open; oldest 2026-06-01, 154 day(s) old — over a quarter (should a lantern carry a second glass — a bill)"'
+  'printf "%s\n" "$full" | grep -qx "Questions: 2 open; oldest 2026-06-01, 155 day(s) old — over a quarter (should a lantern carry a second glass — a bill)"'
 before=$(cd "$FX" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum)
 check "review.sh wrote nothing to the fixture" '[ "$(cd "$FX" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum)" = "$before" ]'
 

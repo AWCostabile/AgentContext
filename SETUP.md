@@ -15,6 +15,8 @@ Ask these questions first and keep the answers; several steps use them.
 5. **An adapter, or none?** An adapter adds what one agent harness can enforce on top of the plain tree. With none, the tree works on convention and the linter. The deployer prints the list of adapters it ships; pick one of those names or leave it out.
 6. **How the agent should speak**: how technical (`beginner`, `junior`, `mid`, `senior`) and in what tone (`casual`, `direct`, `friendly`, `reserved`). These fill the `AI_` lines.
 7. **Which repositories sit beside the tree?** The folder names of the product repositories the tree will describe, each a sibling directory of the instance. They become the workspace file's folders at deploy (step 3), and every later step that reads "the repository beside the instance, as the workspace sees it" reads that file.
+8. **What is the workspace called?** The one name for everything the tree describes, often the organisation's own, for example `Quillfeather`.
+9. **Which three capitals stand for it?** Its designation, for example `QLF`: three letters, A to Z. It is given once, and no project in the tree may ever take it. This answer and the eighth go into the registry, `common/registry.xml`, which names the workspace, its modules and its projects with who assigned each three-letter id and when.
 
 ## 0. Requirements
 
@@ -22,9 +24,13 @@ Ask these questions first and keep the answers; several steps use them.
 
 ```
 bash --version | head -1 && git --version && curl --version | head -1 && tar --version | head -1
+for p in python python3 py; do "$p" -c 'import sys; sys.exit(sys.version_info < (3, 9))' 2>/dev/null && { "$p" --version; break; }; done
 ```
 
-**Check**: four version lines. On Windows these come from Git Bash; run every command below in it. A missing tool is the user's to install before step 1.
+**Check**: five version lines, the first naming bash 4 or later and the last a Python 3.9 or later. On Windows these come from Git Bash; run every command below in it. A missing tool is the user's to install before step 1, and the deployer refuses a machine that lacks either of these two:
+
+- **bash 4 or later.** macOS ships bash 3.2 as `/bin/bash`: install a current one and use it for every `bash` command below.
+- **Python 3.9 or later**, under the name `python`, `python3` or `py`. No fifth line means none of the three runs one: the tree's own command is Python, so nothing can be deployed without it. On Windows a `python` or `python3` that opens the Store is not a Python.
 
 ## 1. Fetch the release
 
@@ -46,7 +52,7 @@ curl -fsSL https://github.com/AWCostabile/AgentContext/archive/refs/tags/v0.6.0.
 cp AgentContext-0.6.0/blueprint/common/.conf.example ./my.conf
 ```
 
-Then edit `my.conf` from the user's answers: the `AI_` lines, the `MY_` lines and `CATALOGS`. Delete the `PRIVATE_SCOPES` line: the example's value names the example's own catalogs, and with the line absent the deployer derives it from `CATALOGS` plus `journal`. If the user asked for a specific search scope, respell the line instead, naming only their catalogs and `journal`. Leave `ORCH_BUDGET` as it is unless the user asked for something specific.
+Then edit `my.conf` from the user's answers: the `AI_` lines, the `MY_` lines and `CATALOGS`. `MY_ID` is optional, the user's identity at their workplace, recorded in the registry beside their name: uncomment and fill it if they have one. Delete the `PRIVATE_SCOPES` line: the example's value names the example's own catalogs, and with the line absent the deployer derives it from `CATALOGS` plus `journal`. If the user asked for a specific search scope, respell the line instead, naming only their catalogs and `journal`. Leave `ORCH_BUDGET` as it is unless the user asked for something specific.
 
 **Check**
 
@@ -58,21 +64,27 @@ prints `8`; `grep '^CATALOGS=' my.conf` shows the user's catalogs in quotes; and
 
 ## 3. Deploy
 
-**Run** (drop `--no-private` if the user wants a private tree; add `--adapter <name>` if they chose one; add `--name <RepositoryName>` if the directory's basename is not the name they want; one `--sibling <name>` per repository from the seventh answer)
+**Run** (drop `--no-private` if the user wants a private tree; add `--adapter <name>` if they chose one; add `--name <RepositoryName>` if the directory's basename is not the name they want; one `--sibling <name>` per repository from the seventh answer; the workspace's name and its three capitals are the eighth and ninth)
 
 ```
-bash AgentContext-0.6.0/init.sh --target <path> --conf ./my.conf --sibling <name>
+bash AgentContext-0.6.0/init.sh --target <path> --conf ./my.conf --designation <ABC> --workspace "<name>" --sibling <name>
 ```
 
-**Check**: the output is one line per stage, `copied N files`, `catalogs: <the catalogs>`, `private: initialised` (or `skipped`), `workspace: <RepositoryName>.code-workspace` and `manifest: N core files`, then, with an adapter, `adapter: <name>` and last `done: <path>`. Without an adapter, `done: <path>` is followed by `adapters (none laid down; pass --adapter <name> for a written one):` and one line per adapter the release ships, each marked `written` or `stub`. Then:
+**Check**: the output is one line per stage, `copied N files`, `catalogs: <the catalogs>`, `repository: initialised on main`, `private: initialised` (or `skipped`), `workspace: <RepositoryName>.code-workspace`, `registry: <ABC> <name>` and `manifest: N core files`, then, with an adapter, `adapter: <name>` and last `done: <path>`. Without an adapter, `done: <path>` is followed by `adapters (none laid down; pass --adapter <name> for a written one):` and one line per adapter the release ships, each marked `written` or `stub`. The `repository:` line says the tree is a git repository, with no commit yet: step 5 makes the first. When `<path>` is inside a repository the user already has, the line is `repository: none initialised, the tree is inside the work tree of <directory>` and the tree is part of that repository; tell the user, since it is right only when they mean to keep the tree there. Then:
 
 ```
 grep -rlE '\{\{[A-Za-z]' --exclude-dir=.git <path> | grep -v '/templates/'
 ```
 
-prints nothing: no placeholder is left outside the templates directory (the core documents mention the placeholder syntax itself, which is why the check looks for a brace pair followed by a letter). `<path>/public/` holds one directory per catalog beside the two reserved branches the skeleton ships, `misc/` and `scratch-tools/`, and no `catalog/`; `<path>/common/.agentcontext` exists and its `ref=` line names the release; `<path>/<RepositoryName>.code-workspace` exists and its `folders` name the tree, the private tree when there is one, and each `--sibling`; with a private tree, `<path>/private/.git` exists.
+prints nothing: no placeholder is left outside the templates directory (the core documents mention the placeholder syntax itself, which is why the check looks for a brace pair followed by a letter). `<path>/public/` holds one directory per catalog beside the two reserved branches the skeleton ships, `misc/` and `scratch-tools/`, and no `catalog/`; `<path>/common/.agentcontext` exists and its `ref=` line names the release; `<path>/<RepositoryName>.code-workspace` exists and its `folders` name the tree, the private tree when there is one, and each `--sibling`; with a private tree, `<path>/private/.git` exists. Last, the registry read back:
 
-If the deployer refuses, it exits 2 and the last line of its error output, prefixed `init.sh:`, says why: a non-empty target, a missing `.conf` key, a catalog name that is not lowercase letters, digits and hyphens, an adapter with no payload in this release. Fix the cause and run it again; it builds the instance in a staging directory and writes nothing to the target when it refuses.
+```
+cd <path> && common/scripts/ac³ registry show
+```
+
+prints `workspace  <ABC>  <name>`, then `assigned by` with the user's name and the time of the install in UTC, then `modules: none` and `projects: none`. `ac³` is the tree's own command and the only thing that writes the registry: never edit that file by hand.
+
+If the deployer refuses, it exits 2 and the last line of its error output, prefixed `init.sh:`, says why: a non-empty target, a designation that is not three capitals, a missing `.conf` key, a catalog name that is not lowercase letters, digits and hyphens, an adapter with no payload in this release. Fix the cause and run it again; it builds the instance in a staging directory and writes nothing to the target when it refuses.
 
 ## 4. Verify the tree
 
@@ -84,15 +96,27 @@ cd <path> && bash common/scripts/cure.sh && bash common/scripts/smell.sh --quiet
 
 **Check**: `cure.sh` ends with `== VERDICT: 0 fail(s), 0 warning(s) ==`; `smell.sh` prints `== SUMMARY: 0 smell(s)` as its first line; `find.sh -l` lists the tree's tags with their counts. Anything else is a deployer defect: tell the user and keep the output.
 
-## 5. Make it a repository
+## 5. Make the first commit
 
-**Run**
+The deployer made the tree a repository in step 3, and an update refuses a tree that is not in one.
+
+**Check** (before the commit)
 
 ```
-cd <path> && git init -b main && git add -A && git commit -m "chore: a knowledge tree from the template"
+cd <path> && git symbolic-ref --short HEAD; git rev-parse -q --verify HEAD || echo "no commit yet"
 ```
 
-**Check**: `git status --short` prints nothing. `cat .gitignore` names `/private/` and `/.conf`: the private tree is a repository of its own that this one ignores, and `.conf` is this machine's. With a private tree, `git -C private status` reports a repository on `main` with everything untracked; it takes its first commit when the user files something there.
+prints `main` and `no commit yet`. For a tree inside a repository the user already has, it prints that repository's branch and last commit instead: there, `git add -A .` takes the place of `git add -A` below, so nothing outside the tree is committed with it.
+
+**Run** (the message is written as given, with nothing added to it, here and wherever this sheet commits)
+
+```
+cd <path> && git add -A && git update-index --chmod=+x common/scripts/ac³ && git commit -m "chore: a knowledge tree from the template"
+```
+
+The middle command records that `common/scripts/ac³` is executable, which git on Windows does not record by itself: a clone on macOS or Linux runs the command by its name.
+
+**Check**: `git status --short` prints nothing, and the line `git ls-files -s common/scripts/ac³` prints begins `100755`. `cat .gitignore` names `/private/` and `/.conf`: the private tree is a repository of its own that this one ignores, and `.conf` is this machine's. With a private tree, `git -C private status` reports a repository on `main` with everything untracked; it takes its first commit when the user files something there.
 
 ## 6. Open it
 
@@ -116,7 +140,7 @@ Then follow the comment at the top of the copy's `.index.md`: replace every `{{ 
 
 **Check**: `grep -rn '{{' public/<catalog>/<Name>` prints nothing; `bash common/scripts/cure.sh` ends with 0 fails. Commit.
 
-The steps below are optional modules, in the order they are best adopted: what concerns the instance and this machine first, then the process law, then the repository's workflow, then the two generated tiers with their installs, and last the user's own private branch and the link check. Each is laid down by the deployer, `init.sh --adopt <module>`, run from the scratch directory as in step 3: it copies the module to its place and records it in `common/.agentcontext` (the ledger `common/reference/updates.md` gains a line naming it), so a later update refreshes it file by file as it does the core. The change-log module alone is copied by hand, because it belongs to each repository rather than to the tree.
+The steps below are optional modules, in the order they are best adopted: what concerns the instance and this machine first, then the process law, then the repository's workflow, then the two generated tiers with their installs, and last the user's own private branch and the link check. Each is laid down by the deployer, `init.sh --adopt <module>`, run from the scratch directory as in step 3: it copies the module to its place and records it in `common/.agentcontext` (the ledger `common/reference/updates.md` gains a line naming it), so a later update refreshes it file by file as it does the core, and in the registry, so every user of the tree sees which modules it has; the output says so in its `registry:` line. The local module is the exception: it lives in the private tree, so the registry, which is communal, does not record it. The change-log module alone is copied by hand, because it belongs to each repository rather than to the tree.
 
 ## 7. Project context retention (optional)
 
@@ -299,11 +323,11 @@ bash common/modules/linkcheck/linkcheck.sh
 
 ## How to update
 
-A release of the template changes the core files an instance received: everything under `common/` (`scripts/`, `rules/`, `templates/`, `reference/`, `staging/.gitignore`, `HYGIENE.md`, `.conf.example`), `.vscode/`, `AGENTS.md`, `README.md`, an adapter's payload, and every module adopted with `--adopt` (the steps above), file by file as the core. It never changes what the user has filed: `public/`, `private/`, `.conf`, the workspace file. The manifest `common/.agentcontext` records the release installed and a hash of every core file, so the update can tell a file the user edited from one they left alone. (An instance deployed before the common directory keeps its manifest at the root; the update reads it there and rewrites it under `common/`.)
+A release of the template changes the core files an instance received: everything under `common/` (`scripts/`, `rules/`, `templates/`, `reference/`, `staging/.gitignore`, `HYGIENE.md`, `.conf.example`), `.vscode/`, `AGENTS.md`, `README.md`, an adapter's payload, and every module adopted with `--adopt` (the steps above), file by file as the core. It never changes what the user has filed: `public/`, `private/`, `.conf`, the workspace file, the registry `common/registry.xml`. The tree must be in a git repository, where what the update changed is read and can be undone, and the deployer refuses one that is not: run `git init -b main` in `<path>`, commit everything as in step 5, then update. The manifest `common/.agentcontext` records the release installed and a hash of every core file, so the update can tell a file the user edited from one they left alone. (An instance deployed before the common directory keeps its manifest at the root; the update reads it there and rewrites it under `common/`.)
 
 Always run the update with the **new** release's `init.sh`: an older one cannot read a newer layout. When the update keeps a file, it names the migration guides that apply (`migrations/<version>.md` in the template repository, one per release, read in order from the instance's own) and copies each into the instance as `common/reference/migrations/<version>.md`; they say what to finish by hand.
 
-A release that moves things (its `MOVES` file lists a pair the instance has not crossed) is brought across with the migration sheet instead of the steps below: fetch https://raw.githubusercontent.com/AWCostabile/AgentContext/<tag>/MIGRATE.md and follow it as a run-sheet, as this one is followed. It stages the release with `init.sh --update --stage`, which prints the report below and writes the release's tree to `common/staging/<tag>/` and nothing else, then makes the update and respells the moved paths on a branch named for the release, for the user to walk and merge.
+A release that moves things (its `MOVES` file lists a pair the instance has not crossed) is brought across with the migration sheet instead of the steps below: fetch https://raw.githubusercontent.com/AWCostabile/AgentContext/<tag>/MIGRATE.md and follow it as a run-sheet, as this one is followed. It stages the release with `init.sh --update --stage`, which prints the report below and writes the release's tree to `common/staging/<tag>/` and nothing else, then makes the update, respells the moved paths and makes the registry of a tree that has none. All of it happens in a second checkout beside the tree, on a branch named for the release; the user's own checkout changes only when they merge that branch.
 
 **Run** (with the new tag; the deployer fetches that release itself)
 
@@ -322,11 +346,15 @@ bash AgentContext-<tag without v>/init.sh --update --target <path> --ref <tag>
 - `removed-upstream`: a core file the release no longer ships; the local copy stays;
 - `removed-upstream module <name> (its files stay)`: an adopted module the release no longer ships; its `module=` line leaves the manifest and its files stay where they are.
 
+On an instance with no registry the last line is `registry: none here; the template's MIGRATE.md makes common/registry.xml`: the update is done, and `--adopt` refuses until the registry is made.
+
 After the summary, `run bash common/scripts/cure.sh: N kept file(s) may name moved paths` means an edited root document (an `AGENTS.md`, say) still names old paths, and `guide: migrations/<version>.md` names each guide to read, copied into `common/reference/migrations/`. An update that wrote something, or came from another release, has appended one line to `common/reference/updates.md`, `- YYYY-MM-DD — update <from> → <to>:` and the counts; `tail -n 1 common/reference/updates.md` shows it. Then run step 4 again (`cure.sh` at 0 fails) and commit:
 
 ```
-cd <path> && git add -A && git commit -m "chore: core files updated to <tag>"
+cd <path> && git add -A && git update-index --chmod=+x common/scripts/ac³ && git commit -m "chore: core files updated to <tag>"
 ```
+
+The middle command is step 5's, for the same reason.
 
 `--dry-run` before `--target` prints the report and writes nothing, the ledger included, which is the way to preview.
 
@@ -348,6 +376,8 @@ The skeleton carries `{{ }}` placeholders. The deployer resolves every one outsi
 | the skeleton's set-up comments | removed; the deployer did what they describe |
 
 `common/templates/` keeps its placeholders on purpose: those files are copied by hand when a branch or a product is added, and the linter never reads them as part of the tree.
+
+The registry, `common/registry.xml`, is made at install from the two answers the flags carry, by the tree's own command, and is the instance's from then on: it is in no manifest, and no update writes, replaces, stages or reports it.
 
 Besides the core it lays, the deployer keeps two things of its own in `common/reference/`, neither shipped nor recorded in the manifest: `updates.md`, the ledger it appends one line to per update that wrote something or came from another release and per adoption (the one file it appends to rather than replaces), and `migrations/`, the guides an update named. Both appear with the first run that writes them. Beside it, `common/staging/` is a working directory: only its `.gitignore` is laid and recorded, it ignores everything else in it, `--stage` writes a release's tree there, and the deployer never empties it.
 

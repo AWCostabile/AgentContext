@@ -16,6 +16,9 @@ MY_NICK=Sam
 MY_PRONOUNS=They,Them
 MY_ROLE=Developer
 MY_USER=samexample
+# Optional: your identity at your workplace, unique where a name is not. When you assign
+# a workspace's or a project's three capitals, the registry records it beside your name.
+# MY_ID=sam.example
 
 # —— Catalogs ——————————————————————————————————————————————————————————————— #
 
