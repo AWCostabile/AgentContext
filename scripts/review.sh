@@ -69,8 +69,10 @@ findings() {
 INBOX=private/journal/inbox.md
 inbox_line="Inbox: none"; inbox_brief="inbox 0"
 if has_mirror && [ -f "$INBOX" ]; then
+  # An age is the whole days between two dates, each taken at local noon and the difference
+  # rounded: taken at midnight and cut short, it lost a day wherever the clocks changed between them.
   read -r n_items n_mine n_cand oldest age < <(awk -v today="$TODAY" '
-    BEGIN { if (today != "") { split(today, t, "-"); now = mktime(t[1] " " t[2] " " t[3] " 0 0 0") } else now = systime() }
+    BEGIN { if (today != "") { split(today, t, "-"); now = mktime(t[1] " " t[2] " " t[3] " 12 0 0") } else now = mktime(strftime("%Y %m %d 12 0 0", systime())) }
     { sub(/\r$/, "") }
     /^## / { sec = tolower($2) }
     /^- [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] / {
@@ -79,7 +81,7 @@ if has_mirror && [ -f "$INBOX" ]; then
     }
     END {
       age = 0
-      if (oldest != "") { split(oldest, o, "-"); age = int((now - mktime(o[1] " " o[2] " " o[3] " 0 0 0")) / 86400) }
+      if (oldest != "") { split(oldest, o, "-"); age = int((now - mktime(o[1] " " o[2] " " o[3] " 12 0 0")) / 86400 + 0.5) }
       print n + 0, m + 0, c + 0, (oldest == "" ? "-" : oldest), age
     }' "$INBOX")
   if [ "$n_items" -eq 0 ]; then
@@ -95,7 +97,7 @@ QUESTIONS=private/journal/ledgers/questions.md
 questions_line="" questions_brief=""
 if has_mirror && [ -f "$QUESTIONS" ]; then
   IFS=$'\t' read -r n_q q_oldest q_age q_text < <(awk -v today="$TODAY" '
-    BEGIN { if (today != "") { split(today, t, "-"); now = mktime(t[1] " " t[2] " " t[3] " 0 0 0") } else now = systime() }
+    BEGIN { if (today != "") { split(today, t, "-"); now = mktime(t[1] " " t[2] " " t[3] " 12 0 0") } else now = mktime(strftime("%Y %m %d 12 0 0", systime())) }
     { sub(/\r$/, "") }
     /^- [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] / {   # an open question; a struck "- ~~" line is answered
       n++; d = substr($0, 3, 10)
@@ -103,7 +105,7 @@ if has_mirror && [ -f "$QUESTIONS" ]; then
     }
     END {
       age = 0
-      if (oldest != "") { split(oldest, o, "-"); age = int((now - mktime(o[1] " " o[2] " " o[3] " 0 0 0")) / 86400) }
+      if (oldest != "") { split(oldest, o, "-"); age = int((now - mktime(o[1] " " o[2] " " o[3] " 12 0 0")) / 86400 + 0.5) }
       if (length(text) > 60) text = substr(text, 1, 57) "..."
       printf "%d\t%s\t%d\t%s\n", n + 0, (oldest == "" ? "-" : oldest), age, (text == "" ? "-" : text)
     }' "$QUESTIONS")
