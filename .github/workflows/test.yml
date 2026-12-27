@@ -63,16 +63,21 @@ jobs:
           bash scripts/cure.sh --root blueprint
           bash scripts/smell.sh --root blueprint
 
+      # Every gate runs whatever the one before it said, so one red run shows all that is red.
       - name: The portable check
+        if: ${{ !cancelled() }}
         run: bash tests/portable.sh < /dev/null
 
       - name: The scripts against the fixture tree
+        if: ${{ !cancelled() }}
         run: bash tests/check.sh < /dev/null
 
       - name: The migration drill
+        if: ${{ !cancelled() }}
         run: bash tests/tools/migrate-drill.sh < /dev/null
 
       - name: Each module's own check
+        if: ${{ !cancelled() }}
         run: |
           rc=0
           for c in modules/*/check.sh; do
@@ -82,6 +87,7 @@ jobs:
           exit $rc
 
       - name: The deploy smoke
+        if: ${{ !cancelled() }}
         run: bash tests/tools/deploy-smoke.sh < /dev/null
 
   stock-macos:
